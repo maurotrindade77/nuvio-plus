@@ -1,0 +1,33 @@
+<resources>
+    <string name="dns_settings_network">Rede</string>
+    <string name="dns_network_subtitle">Resolução de nomes para conexões compatíveis do app.</string>
+    <string name="dns_group_title">DNS</string>
+    <string name="dns_cloudflare">DNS Cloudflare</string>
+    <string name="dns_mode_cloudflare">Cloudflare (DoH)</string>
+    <string name="dns_mode_system">DNS padrão do Android</string>
+    <string name="dns_active_mode">Em uso: %1$s</string>
+    <string name="dns_active_pending">Em uso: %1$s. Encerre o app por completo e abra novamente para aplicar a alteração.</string>
+    <string name="dns_test_title">Testar DNS Cloudflare</string>
+    <string name="dns_test_scope">Este teste verifica a resolução de nomes. Para verificar a reprodução, abra um vídeo.</string>
+    <string name="dns_test_domain">Domínio: %1$s</string>
+    <string name="dns_test_disabled">O DNS Cloudflare está desligado. Ative a opção, encerre o app por completo e abra novamente para testar.</string>
+    <string name="dns_test_pending">Alteração aguardando reinicialização. Encerre o app por completo e abra novamente para testar o DNS Cloudflare.</string>
+    <string name="dns_test_running">Testando DNS…</string>
+    <string name="dns_test_attempt">Tentativa %1$d</string>
+    <string name="dns_test_attempt_duration">Tentativa %1$d · %2$d ms</string>
+    <string name="dns_test_network_changed">A rede mudou e o resultado anterior foi descartado. Teste novamente na conexão atual.</string>
+    <string name="dns_test_working">Funcionando</string>
+    <string name="dns_test_partial">Resultado parcial</string>
+    <string name="dns_test_no_addresses">Sem endereços</string>
+    <string name="dns_test_no_response">Sem resposta</string>
+    <string name="dns_test_ipv4">IPv4 (A)</string>
+    <string name="dns_test_ipv6">IPv6 (AAAA)</string>
+    <string name="dns_query_addresses">%1$s: endereços recebidos de %2$s</string>
+    <string name="dns_query_no_addresses">%1$s: resposta válida sem endereços de %2$s</string>
+    <string name="dns_query_no_response">%1$s: sem resposta válida da Cloudflare</string>
+    <string name="dns_test_retry">Testar novamente</string>
+    <string name="dns_test_close">Fechar</string>
+    <string name="dns_resolution_error">O DNS Cloudflare não conseguiu resolver este nome. Teste em Ajustes → Rede.</string>
+    <string name="dns_license_attribution">Adaptado do Nuvio Native Legacy de Mauro Trindade. GPL-3.0.</string>
+    <string name="dns_save_error">Não foi possível salvar a preferência de DNS.</string>
+</resources>

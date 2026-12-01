@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.runtime
 
+import com.nuvio.tv.core.network.withAppDns
 import android.app.Activity
 import android.app.Application
 import android.os.Build
@@ -50,7 +51,7 @@ object PluginRuntimeHooks {
 
             try {
                 app.baseClient = OkHttpClient.Builder()
-                    .dns(com.nuvio.tv.core.network.IPv4FirstDns())
+                    .withAppDns()
                     .cookieJar(NuvioApplication.extensionCookieJar)
                     .followRedirects(true)
                     .followSslRedirects(true)

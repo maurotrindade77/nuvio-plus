@@ -180,6 +180,13 @@ private fun LicensesAttributionsDetailsPanel(
                         item = appLicenseItem(),
                         modifier = Modifier.focusRequester(firstFocusRequester)
                     )
+                    AttributionDetailRow(
+                        item = LicenseAttributionItem(
+                            title = stringResource(R.string.dns_cloudflare),
+                            body = stringResource(R.string.dns_license_attribution),
+                            url = "https://github.com/maurotrindade77/nuvio-plus/tree/8425838a2331fac9e5008087f24946d2f23cd23e/docs/features/dns-cloudflare"
+                        )
+                    )
                 }
 
                 AttributionSection(

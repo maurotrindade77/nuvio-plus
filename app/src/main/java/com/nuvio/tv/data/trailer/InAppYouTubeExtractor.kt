@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.trailer
 
+import com.nuvio.tv.core.network.withAppDns
 import android.net.Uri
 import android.util.Log
 import com.google.gson.Gson
@@ -198,7 +199,7 @@ class InAppYouTubeExtractor internal constructor(
 
     private val httpClient by lazy {
         OkHttpClient.Builder()
-            .dns(com.nuvio.tv.core.network.IPv4FirstDns())
+            .withAppDns()
             .socketFactory(com.nuvio.tv.core.network.NoDelaySocketFactory)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
@@ -1013,7 +1014,7 @@ class InAppYouTubeExtractor internal constructor(
 
     private val probeClient by lazy {
         OkHttpClient.Builder()
-            .dns(com.nuvio.tv.core.network.IPv4FirstDns())
+            .withAppDns()
             .socketFactory(com.nuvio.tv.core.network.NoDelaySocketFactory)
             .connectTimeout(2, TimeUnit.SECONDS)
             .readTimeout(2, TimeUnit.SECONDS)

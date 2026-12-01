@@ -1,7 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.util.Log
-import com.nuvio.tv.core.network.IPv4FirstDns
+import com.nuvio.tv.core.network.withAppDns
 import com.nuvio.tv.core.player.MatroskaAfrProbe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +56,7 @@ internal object MatroskaChapterLoader {
     }
 
     private val httpClient = OkHttpClient.Builder()
-        .dns(IPv4FirstDns())
+        .withAppDns()
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
         .followRedirects(true)

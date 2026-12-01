@@ -3,6 +3,7 @@ package com.nuvio.tv.core.di
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.auth.TransientAuthRefreshException
 import com.nuvio.tv.core.auth.shouldRetryAuthRefreshResponse
+import com.nuvio.tv.core.network.AppDns
 import com.nuvio.tv.core.network.BackendRateLimitCoordinator
 import com.nuvio.tv.core.network.BackendRateLimitPlugin
 import com.nuvio.tv.core.network.RealtimeSocketFactory
@@ -10,6 +11,7 @@ import com.nuvio.tv.core.network.backendRetryDelayMillis
 import com.nuvio.tv.core.network.isRetryableBackendResponse
 import com.nuvio.tv.core.network.isSafeBackendRetryRequest
 import com.nuvio.tv.core.network.realtimeUrl
+import com.nuvio.tv.core.network.withAppDns
 import com.nuvio.tv.data.local.ServerConfigurationStore
 import com.nuvio.tv.domain.model.ServerConfiguration
 import dagger.Module
@@ -29,6 +31,7 @@ import io.github.jan.supabase.realtime.websocket.KtorRealtimeWebsocketFactory
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
 import io.github.jan.supabase.supabaseJson
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.defaultRequest
@@ -64,6 +67,9 @@ object SupabaseModule {
             supabaseUrl = serverConfiguration.backendUrl,
             supabaseKey = serverConfiguration.publishableKey
         ) {
+            if (AppDns.activeCloudflare) {
+                httpEngine = OkHttp.create { config { withAppDns() } }
+            }
             httpConfig {
                 install(BackendRateLimitPlugin) {
                     coordinator = rateLimitCoordinator

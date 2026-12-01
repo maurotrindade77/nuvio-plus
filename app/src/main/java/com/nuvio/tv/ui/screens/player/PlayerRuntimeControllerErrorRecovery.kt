@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import com.nuvio.tv.R
 import com.nuvio.tv.core.player.usenetFailureExplanation
 import com.nuvio.tv.core.player.usenetFailureKind
+import com.nuvio.tv.core.network.CloudflareDns
 import com.nuvio.tv.core.util.findCause
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
@@ -170,6 +171,9 @@ internal fun PlaybackException.findInvalidResponseCodeException(): HttpDataSourc
 
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun PlaybackException.toDisplayMessage(context: android.content.Context): String {
+    if (findCause<CloudflareDns.LookupFailure>() != null) {
+        return context.getString(com.nuvio.tv.R.string.dns_resolution_error)
+    }
     val responseException = findInvalidResponseCodeException()
     if (responseException != null) {
         val code = responseException.responseCode

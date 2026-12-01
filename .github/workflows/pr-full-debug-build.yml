@@ -4,6 +4,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [dev]
+  push:
+    branches: [nuviotv-cloudflare-dns]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +17,8 @@ concurrency:
 
 jobs:
   full-debug-build:
-    name: Build fullDebug APK
+    name: Build Android debug APKs
+    if: github.event_name != 'push' || github.repository == 'maurotrindade77/nuvio-plus'
     runs-on: ubuntu-latest
 
     steps:
@@ -72,8 +75,8 @@ jobs:
           python3 native/usenet/scripts/fetch_prebuilts.py
           python3 native/usenet/scripts/check_prebuilts.py
 
-      - name: Test updater and Usenet and build fullDebug APK
-        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.updater.*' --tests '*Usenet*' --tests '*Newznab*' --tests '*NntpProvider*' --tests '*UnplayableReleases*' --tests '*StreamFallbackSession*' --tests '*StreamAutoPlaySelector*' --tests '*StreamRepositoryPluginIsolation*' :app:assembleFullDebug --stacktrace
+      - name: Run unit tests and build fullDebug APK
+        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.updater.*' --tests '*Usenet*' --tests '*Newznab*' --tests '*NntpProvider*' --tests '*UnplayableReleases*' --tests '*StreamFallbackSession*' --tests '*StreamAutoPlaySelector*' --tests '*StreamRepositoryPluginIsolation*' --tests '*CloudflareDns*' --tests '*SettingsCatalogTest*' :app:assembleFullDebug --stacktrace
 
       - name: Upload fullDebug APK
         uses: actions/upload-artifact@v7
@@ -82,3 +85,25 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 7
+
+      - name: Build and test playstoreDebug APK
+        if: github.event_name != 'pull_request'
+        run: ./gradlew :app:testPlaystoreDebugUnitTest --tests '*CloudflareDns*' --tests '*SettingsCatalogTest*' :app:assemblePlaystoreDebug --stacktrace
+
+      - name: Upload playstoreDebug APK
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/playstore/debug/app-playstore-universal-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Record artifact revision and checksums
+        if: github.event_name != 'pull_request'
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          {
+            printf 'Revision: %s\n\n' "$GITHUB_SHA"
+            sha256sum app/build/outputs/apk/{full,playstore}/debug/*-universal-debug.apk
+          } >> "$GITHUB_STEP_SUMMARY"
