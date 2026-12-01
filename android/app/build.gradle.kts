@@ -88,7 +88,6 @@ android {
             if (ks != null) signingConfig = signingConfigs.getByName("release")
         }
     }
-    buildFeatures { buildConfig = true }
 
     // O nucleo abre libcurl.so/libjpeg.so por dlopen: precisam estar em
     // lib/<abi>/ ja extraidas (extractNativeLibs), nao dentro do APK.
@@ -111,7 +110,6 @@ android {
 
 // Copia as classes Java do SDL no build (nada de copia grande no git).
 val copiaSdlJava = tasks.register<Copy>("copiaSdlJava") {
-    inputs.file(project.buildFile) // This script defines the source transformations below.
     from("$sdlSrc/SDL2-2.30.9/android-project/app/src/main/java/org/libsdl/app")
     into("build/sdl-java/org/libsdl/app")
     // PILHA DE 16 MB PARA O main() DO NUCLEO. O SDL cria o SDLThread com a
@@ -119,15 +117,13 @@ val copiaSdlJava = tasks.register<Copy>("copiaSdlJava") {
     // principal da LG e do .tpk (tpk.c), e o guia estourou a pilha com 900
     // canais numa copia local (SIGSEGV em guia.c, TCL, 30/09/2026).
     // JOIN COM PRAZO (#266). O onDestroy do SDL espera o main() do C sem
-    // limite no fio da interface. Se vencer o prazo, o NuvioActivity encerra
-    // o processo. Os recursos JNI do SDL ficam vivos enquanto o C os usa.
+    // limite, no fio da interface; com o C preso o app nem saia ("so
+    // reiniciando a TV"). 3 s e depois segue: o NuvioActivity mata o processo
+    // ao sair.
     filter { linha: String ->
         linha.replace("new Thread(new SDLMain(), \"SDLThread\")",
                       "new Thread(null, new SDLMain(), \"SDLThread\", 16L * 1024 * 1024)")
              .replace("SDLActivity.mSDLThread.join();", "SDLActivity.mSDLThread.join(3000);")
-             .replace("SDLActivity.nativeQuit();",
-                      "final Thread exiting = SDLActivity.mSDLThread; " +
-                      "if (exiting == null || !exiting.isAlive()) SDLActivity.nativeQuit();")
     }
 }
 tasks.named("preBuild") { dependsOn(copiaSdlJava) }

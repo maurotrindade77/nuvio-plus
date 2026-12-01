@@ -4378,11 +4378,11 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
   { float s = r.h / NV_DETW2_BTN_H;
     float iw = NV_DETW2_BTN_ICONE_W * s, ih = NV_DETW2_BTN_ICONE_H * s;
     int c = (int)(tintaBotao * 255.0f + 0.5f);
-    float tw = primarioPct >= 0 ? NV_DETW2_TRILHO_W * s + NV_DETW2_BTN_GAPI * s : 0.0f;
     TxtLinha l = detalheRetrato() ?
       txt_linha_corta(TXT_DET_BOTAO, rot, c, c, c, 255,
-                      r.w - NV_DETW2_BTN_PADX * 2 - iw - NV_DETW2_BTN_GAPI * s - tw) :
+                      r.w - NV_DETW2_BTN_PADX * 2 - iw - NV_DETW2_BTN_GAPI * s) :
       txt_linha(TXT_DET_BOTAO, rot, c, c, c, 255);
+    float tw = primarioPct >= 0 ? NV_DETW2_TRILHO_W * s + NV_DETW2_BTN_GAPI * s : 0.0f;
     float grupo = iw + NV_DETW2_BTN_GAPI * s + tw + l.w;
     float x = r.x + (r.w - grupo) * 0.5f;
     GfxRect tri = { x, r.y + (r.h - ih) * 0.5f, iw, ih };
@@ -4632,10 +4632,10 @@ static void esqueletoTexto(float x, float y, float larg, float h, float a) {
   if (a <= 0.005f) return;
   gfx_esqueleto((GfxRect){ x, y, larg, h }, 0.5f, 0.30f, 0.30f, 0.33f, 0.50f * a);
 }
-static void esqueletoSinopse(float x, float y, float a, float entrelinhas) {
+static void esqueletoSinopse(float x, float y, float a) {
   static const float frac[DET_SIN_ESQ_LINHAS] = { 1.0f, 0.94f, 0.58f };
   for (int i = 0; i < DET_SIN_ESQ_LINHAS; i++)
-    esqueletoTexto(x, y + i * entrelinhas + 8.0f,
+    esqueletoTexto(x, y + i * NV_DETW2_LD_SIN + 8.0f,
                    larguraTextoHero() * frac[i], 18.0f, a);
 }
 
@@ -4719,11 +4719,9 @@ static void heroWeb(float a, float desloc) {
   // A linha "Retomada disponivel N% Episodio TxEy" saiu (dono, 12/10/2026):
   // o progresso agora e uma barra dentro do proprio botao de retomar.
   float temRetom = 0.0f;
-  TxtEstilo estiloSin = detalheRetrato() ? TXT_BODY : TXT_DET_SIN;
-  float entrelinhasSin = detalheRetrato() ? 44.0f : NV_DETW2_LD_SIN;
   float hSin = 0.0f;
-  if (sin) hSin = sinopse_bloco_corta(estiloSin, sin, 255, 255, 255, -1.0f, 0.0f,
-                            larguraTextoHero(), entrelinhasSin, 0.0f,
+  if (sin) hSin = sinopse_bloco_corta(TXT_DET_SIN, sin, 255, 255, 255, -1.0f, 0.0f,
+                            larguraTextoHero(), NV_DETW2_LD_SIN, 0.0f,
                             NV_DETW2_SIN_LINHAS);
   // DADO A CAMINHO: sinopse e meta chegam da rede depois que a pagina abre.
   // Enquanto o pedido esta em voo desenha-se o ESQUELETO do texto no lugar e
@@ -4749,7 +4747,7 @@ static void heroWeb(float a, float desloc) {
       snprintf(sinVisto, sizeof sinVisto, "%s", atual);
     sinVistoInit = 1;
   }
-  { float alvo = sin ? hSin : (esqSin ? DET_SIN_ESQ_LINHAS * entrelinhasSin : 0.0f);
+  { float alvo = sin ? hSin : (esqSin ? DET_SIN_ESQ_LINHAS * NV_DETW2_LD_SIN : 0.0f);
     float dt = hSinTick ? (float)(Uint32)(agoraH - hSinTick) : 0.0f;
     hSinTick = agoraH;
     if (dt > 100.0f) dt = 100.0f;
@@ -5161,15 +5159,15 @@ static void heroWeb(float a, float desloc) {
       else f = revela_saida(f);
     }
     if (f < 1.0f) {   // o que saiu esvanece por baixo do que entra
-      if (sinAnt[0]) sinopse_bloco_corta(estiloSin, sinAnt, 255, 255, 255, NV_DETW2_X, ySin,
-                               larguraTextoHero(), entrelinhasSin, a * (1.0f - f),
+      if (sinAnt[0]) sinopse_bloco_corta(TXT_DET_SIN, sinAnt, 255, 255, 255, NV_DETW2_X, ySin,
+                               larguraTextoHero(), NV_DETW2_LD_SIN, a * (1.0f - f),
                                NV_DETW2_SIN_LINHAS);
-      else esqueletoSinopse(NV_DETW2_X, ySin, a * (1.0f - f), entrelinhasSin);
+      else esqueletoSinopse(NV_DETW2_X, ySin, a * (1.0f - f));
     }
-    if (sin) sinopse_bloco_corta(estiloSin, sin, 255, 255, 255, NV_DETW2_X, ySin,
-                       larguraTextoHero(), entrelinhasSin, a * f,
+    if (sin) sinopse_bloco_corta(TXT_DET_SIN, sin, 255, 255, 255, NV_DETW2_X, ySin,
+                       larguraTextoHero(), NV_DETW2_LD_SIN, a * f,
                        NV_DETW2_SIN_LINHAS);
-    else if (esqSin) esqueletoSinopse(NV_DETW2_X, ySin, a * f, entrelinhasSin); }
+    else if (esqSin) esqueletoSinopse(NV_DETW2_X, ySin, a * f); }
 
   // --- meta linha 1: generos • generos  ·  ano  ·  [IMDb] nota ---------------
   //

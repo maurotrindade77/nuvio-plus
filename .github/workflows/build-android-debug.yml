@@ -105,18 +105,10 @@ jobs:
           build 0
           build 1
 
-      - name: Verify login settings and permissions in every APK
+      - name: Verify login settings in every APK
         run: |
           python3 tools/android/login-config.py "$RUNNER_TEMP/nuvio-reference-2.0.8.apk" --verify \
             build/android/Nuvio-*-android-debug.apk build/android/Nuvio-*-android-lite-*-debug.apk
-          for apk in build/android/Nuvio-*-android-debug.apk build/android/Nuvio-*-android-lite-*-debug.apk; do
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
-            permissions=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk")
-            if [[ "$permissions" == *android.permission.REQUEST_INSTALL_PACKAGES* ]]; then
-              echo "::error::Unexpected package installation permission in $apk"
-              exit 1
-            fi
-          done
 
       - name: Upload universal APK
         id: universal

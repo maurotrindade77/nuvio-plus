@@ -814,7 +814,7 @@ static float homeTextoLargura(float largura) {
        : largura;
 }
 static float escalaPosterTelefone(void) {
-  return homeRetratoTelefone() ? homeLarguraUtil() * 0.31f / (NV_CARD_W * gfx_poster_k()) : 1.0f;
+  return homeRetratoTelefone() ? homeLarguraUtil() * 0.28f / (NV_CARD_W * gfx_poster_k()) : 1.0f;
 }
 
 // A tela larga de um telefone precisa deixar uma fileira ao alcance sem
@@ -957,7 +957,7 @@ static float escalaCartazPadrao(void) {
   float teto = (NV_TELA_H / gfx_poster_k() - topoFileiras() - NV_LEGACY_ROW_HEAD_H - NV_PAD_CARTAZ_FOLGA)
              / NV_PAD_CARTAZ_H;
   float e = escalaDoAjuste();
-  if (homeRetratoTelefone()) e *= homeLarguraUtil() * 0.31f / (NV_PAD_CARTAZ_W * gfx_poster_k());
+  if (homeRetratoTelefone()) e *= homeLarguraUtil() * 0.28f / (NV_PAD_CARTAZ_W * gfx_poster_k());
   return e < teto ? e : teto;
 }
 
@@ -994,7 +994,7 @@ static float larguraDe(TipoFileira t) {
       return layoutHome() == HOME_LAYOUT_PADRAO
         ? escalaCartazPadrao() * NV_PAD_CARTAZ_W * gfx_poster_k()
         : escalaDoAjuste() * escalaPosterTelefone() * NV_CARD_W * gfx_poster_k();
-    case FILEIRA_CONTINUE: return homeRetratoTelefone() ? homeLarguraUtil() * 0.46f : NV_DESTAQUE_W * gfx_poster_k();
+    case FILEIRA_CONTINUE: return NV_DESTAQUE_W * gfx_poster_k();
     // Opção editorial já existente: card panorâmico 16:9.
     case FILEIRA_DESTAQUE: return layoutHome() == HOME_LAYOUT_DINAMICA
                                 ? NV_DIN_DEST_W * gfx_poster_k() : NV_DESTAQUE_EDITORIAL_W * gfx_poster_k();
@@ -1520,8 +1520,7 @@ static float alturaDe(TipoFileira t) {
       return layoutHome() == HOME_LAYOUT_PADRAO
         ? escalaCartazPadrao() * NV_PAD_CARTAZ_H * gfx_poster_k()
         : escalaDoAjuste() * escalaPosterTelefone() * NV_CARD_H * gfx_poster_k();
-    case FILEIRA_CONTINUE: return homeRetratoTelefone() ? larguraDe(t) * (NV_DESTAQUE_H / NV_DESTAQUE_W)
-                                                        : NV_DESTAQUE_H * gfx_poster_k();
+    case FILEIRA_CONTINUE: return NV_DESTAQUE_H * gfx_poster_k();
     case FILEIRA_DESTAQUE: return layoutHome() == HOME_LAYOUT_DINAMICA
                                 ? NV_DIN_DEST_H * gfx_poster_k() : NV_DESTAQUE_EDITORIAL_H * gfx_poster_k();
     case FILEIRA_TOP10_NUM: return (NV_CARD_H * gfx_poster_k()) * escalaPosterTelefone();

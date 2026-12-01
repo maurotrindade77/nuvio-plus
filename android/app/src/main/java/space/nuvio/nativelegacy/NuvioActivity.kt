@@ -532,7 +532,7 @@ class NuvioActivity : SDLActivity() {
     }
 
     fun prepararApk(caminho: String): Boolean {
-        if (BuildConfig.DEBUG || instalando) return false
+        if (instalando) return false
         val dir = File(cacheDir, "regenerable/atualizacao")
         val file = File(caminho)
         if (file.parentFile != dir) return false
@@ -544,7 +544,6 @@ class NuvioActivity : SDLActivity() {
     // 1 = instalador aberto, 2 = falta a permissao "instalar apps desta fonte"
     // (abre a tela dela), 0 = falhou. Nao bloqueia: o resultado e do sistema.
     fun instalarApk(caminho: String): Int {
-        if (BuildConfig.DEBUG) return 0
         return try {
             val arq = File(caminho)
             if (!arq.isFile) return 0
@@ -731,7 +730,6 @@ class NuvioActivity : SDLActivity() {
     }
 
     private external fun nativeCheckpoint()
-    private external fun nativeEncerrarProcesso()
 
     private fun checkpoint() {
         if (!mBrokenLibraries) try { nativeCheckpoint() } catch (_: UnsatisfiedLinkError) {}
@@ -786,18 +784,10 @@ class NuvioActivity : SDLActivity() {
         fecharRede()
         NvPlayer.encerrar()
         val saindo = isFinishing
-        val nucleo = mSDLThread
         super.onDestroy()
-        if (saindo) {
-            aplicarIconePendente()
-            if (nucleo?.isAlive == true) {
-                Log.w("nuvio", "[android] tempo de encerramento do núcleo excedido")
-                Process.killProcess(Process.myPid())
-            } else if (!mBrokenLibraries) {
-                // O main já voltou. Estado global do C exige processo novo.
-                nativeEncerrarProcesso()
-            }
-        }
+        // O nucleo C guarda estado global: sair do app e matar o processo, para
+        // a proxima abertura nascer limpa (o SDL ja pediu finish quando o main voltou).
+        if (saindo) { aplicarIconePendente(); Process.killProcess(Process.myPid()) }
     }
 
     // Variaveis que o C le (contrato do porte Android). Tem de rodar antes do
