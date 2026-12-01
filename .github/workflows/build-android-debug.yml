@@ -33,10 +33,11 @@ jobs:
 
       - name: Set up Rust and FFmpeg
         run: |
-          if ! command -v rustup >/dev/null && [ -x "$HOME/.cargo/bin/rustup" ]; then
-            export PATH="$HOME/.cargo/bin:$PATH"
-            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          fi
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export PATH="$CARGO_HOME/bin:$PATH"
+          printf 'RUSTUP_HOME=%s\nCARGO_HOME=%s\n' "$RUSTUP_HOME" "$CARGO_HOME" >> "$GITHUB_ENV"
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
           rustup toolchain install 1.88.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
