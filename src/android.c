@@ -533,6 +533,86 @@ int android_abrir_loja(const char *pacote, const char *nome) {
 
 // Ver android.h. A resposta vem como byte[]: 4 bytes de status (big-endian) e
 // 4 bytes de Retry-After em segundos e o corpo; status 0 = falha de transporte.
+/* The activity reads the device preference before SDL starts. Only a new
+ * process can change the active policy, so sockets never mix DNS modes. */
+static int dnsModo = -1, dnsPreferencia = -1;
+static unsigned dnsGeracao;
+static int dnsMetodo(const char *nome, int arg, int falha) {
+  JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  jobject act = env ? (jobject)SDL_AndroidGetActivity() : NULL;
+  jclass cls = NULL;
+  jmethodID m;
+  int r = falha;
+  if (!act) return falha;
+  m = metodo(env, act, &cls, nome, arg < 0 ? "()I" : "(Z)I");
+  if (m) {
+    if (arg < 0) r = (*env)->CallIntMethod(env, act, m);
+    else r = (*env)->CallIntMethod(env, act, m, (jboolean)(arg != 0));
+  }
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); r = falha; }
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
+  return r;
+}
+
+int android_dns_ativo(void) {
+  int modo = __atomic_load_n(&dnsModo, __ATOMIC_ACQUIRE);
+  if (modo < 0) {
+    modo = dnsMetodo("dnsModoAtivo", -1, -1);
+    if (modo >= 0) __atomic_store_n(&dnsModo, modo, __ATOMIC_RELEASE);
+  }
+  return modo != 0; /* JNI missing: fail closed. */
+}
+
+int android_dns_preferencia(void) {
+  if (dnsPreferencia < 0) dnsPreferencia = dnsMetodo("dnsPreferencia", -1, -1);
+  return dnsPreferencia != 0;
+}
+
+int android_dns_definir(int ligado) {
+  if (!dnsMetodo("dnsDefinir", !!ligado, 0)) return 0;
+  dnsPreferencia = !!ligado;
+  return 1;
+}
+
+int android_dns_teste(int iniciar) { return dnsMetodo("dnsDiagnostico", !!iniciar, 3); }
+
+unsigned android_dns_geracao(void) {
+  return __atomic_load_n(&dnsGeracao, __ATOMIC_ACQUIRE);
+}
+
+void android_dns_rede_alterou(void) {
+  __atomic_add_fetch(&dnsGeracao, 1, __ATOMIC_RELEASE);
+}
+
+/* Called on libcurl's resolver worker. NULL = service failure, empty =
+ * negative DNS response. The caller owns the malloc'ed numeric addresses. */
+char *android_dns_resolver(const char *host) {
+  JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  jobject act = env ? (jobject)SDL_AndroidGetActivity() : NULL;
+  jclass cls = NULL;
+  jstring nome = NULL, resposta = NULL;
+  char *r = NULL;
+  if (!act) return NULL;
+  jmethodID m = metodo(env, act, &cls, "dnsResolver", "(Ljava/lang/String;)Ljava/lang/String;");
+  if (m) nome = (*env)->NewStringUTF(env, host);
+  if (nome) resposta = (jstring)(*env)->CallObjectMethod(env, act, m, nome);
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); resposta = NULL; }
+  if (resposta) {
+    const char *str = (*env)->GetStringUTFChars(env, resposta, NULL);
+    if (str) {
+      r = strdup(str);
+      (*env)->ReleaseStringUTFChars(env, resposta, str);
+    }
+    (*env)->DeleteLocalRef(env, resposta);
+  }
+  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  if (nome) (*env)->DeleteLocalRef(env, nome);
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
+  return r;
+}
+
 char *android_http(const char *verbo, const char *url, const char *cabs,
                    const char *corpo, int prazoMs, int *status, int *retryAfter, long *n,
                    char *erro, size_t nErro) {

@@ -11,7 +11,6 @@ import android.widget.TextView
 import org.json.JSONObject
 import java.io.File
 import java.io.RandomAccessFile
-import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
@@ -190,22 +189,25 @@ class ArranqueVigia(private val act: NuvioActivity) {
                     .put("tv", "${Build.MANUFACTURER}-${Build.MODEL}")
                     .put("texto", "$linha\n--- nuvio.log ---\n$log\n--- logcat ---\n${logcat()}")
                     .toString().toByteArray(Charsets.UTF_8)
-                val c = URL("$base/v1/registro/arranque").openConnection() as HttpURLConnection
+                val c = NvAndroidNetwork.connection(URL("$base/v1/registro/arranque"), 20_000)
                 c.connectTimeout = 15_000; c.readTimeout = 20_000
-                c.requestMethod = "POST"; c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(corpo) }
-                val code = c.responseCode
-                val resp = try { (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "" }
-                           catch (_: Exception) { "" }
-                c.disconnect()
+                val (code, resp) = try {
+                    c.requestMethod = "POST"; c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.outputStream.use { it.write(corpo) }
+                    val status = c.responseCode
+                    status to ((if (status < 400) c.inputStream else c.errorStream)
+                        ?.bufferedReader()?.use { it.readText() } ?: "")
+                } finally { c.disconnect() }
                 val cod = try { JSONObject(resp).optString("codigo", "") } catch (_: Exception) { "" }
                 if (code in 200..299 && cod.isNotEmpty())
                     t("Enviado. Código do registro: $cod", "Sent. Log code: $cod")
                 else if (code in 200..299) t("Enviado.", "Sent.")
                 else t("Não foi possível enviar (HTTP $code).", "Couldn't send (HTTP $code).")
             } catch (e: Exception) {
-                t("Não foi possível enviar: ", "Couldn't send: ") + (e.message ?: e.javaClass.simpleName)
+                t("Não foi possível enviar: ", "Couldn't send: ") +
+                    (if (e is CloudflareDns.Unavailable) t("DNS Cloudflare indisponível", "Cloudflare DNS unavailable")
+                    else e.javaClass.simpleName)
             }
             Log.w(TAG, "[vigia] envio: $st")
             h.post { enviando = false; texto?.text = mensagem(motivo, st) }

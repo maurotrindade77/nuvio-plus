@@ -26,12 +26,13 @@ if [ -x "$CMAKE_SDK/cmake" ]; then CMAKE="$CMAKE_SDK/cmake"; NINJA="$CMAKE_SDK/n
 [ -x "$CMAKE" ] && [ -x "$NINJA" ] || { echo "cmake/ninja ausentes" >&2; exit 1; }
 READELF="$TC/bin/llvm-readelf"; NM="$TC/bin/llvm-nm"
 
+RECEITA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CACHE="${NUVIO_ANDROID_CACHE:-$HOME/.cache/nuvio-android}"
 SRC="$CACHE/src"; BUILD="$CACHE/build"; PREFIX="$CACHE/prefix"
 mkdir -p "$SRC" "$BUILD"
 # Uma .so existente pode ter sido ligada com flags antigas. A assinatura
 # invalida tambem caches locais, alem da chave de cache da build no CI.
-ASSINATURA="$(cksum < "${BASH_SOURCE[0]}") $(cksum < "$NDK/source.properties")"
+ASSINATURA="$(cksum < "${BASH_SOURCE[0]}") $(cksum < "$NDK/source.properties") $(cksum < "$RECEITA_DIR/curl-dns.c") $(cksum < "$RECEITA_DIR/curl-dns.cmake")"
 JOBS="${NUVIO_ANDROID_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 ABIS=("$@"); [ ${#ABIS[@]} -gt 0 ] || ABIS=(arm64-v8a armeabi-v7a)
 triple() {
@@ -136,7 +137,8 @@ for abi in "${ABIS[@]}"; do
       -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DCURL_ZLIB=ON -DUSE_APPLE_IDN=OFF \
       -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON -DCURL_DISABLE_COOKIES=OFF \
       -DCURL_CA_BUNDLE=none -DCURL_CA_PATH=none -DCURL_CA_FALLBACK=OFF -DCURL_USE_GSSAPI=OFF \
-      -DENABLE_CURL_MANUAL=OFF -DENABLE_THREADED_RESOLVER=ON
+      -DENABLE_CURL_MANUAL=OFF -DENABLE_ARES=OFF -DENABLE_THREADED_RESOLVER=ON \
+      -DCMAKE_PROJECT_CURL_INCLUDE="$RECEITA_DIR/curl-dns.cmake" -DNUVIO_CURL_DNS_DIR="$RECEITA_DIR"
     so_unica "$P/lib" curl; reduzir "$P/lib/libcurl.so"
   fi
 
@@ -189,7 +191,7 @@ conferir() {  # conferir <abi> <lib> <sym...>
 }
 for abi in "${ABIS[@]}"; do
   conferir "$abi" libcurl.so curl_easy_init curl_easy_setopt curl_easy_perform curl_easy_cleanup curl_global_init \
-    curl_slist_append curl_slist_free_all curl_easy_getinfo curl_easy_reset curl_easy_strerror
+    curl_slist_append curl_slist_free_all curl_easy_getinfo curl_easy_reset curl_easy_strerror nuvio_curl_resolver_v1
   # #266/#332: a entropia tem de vir de /dev/urandom (ver MBEDTLS_PLATFORM_DEV_RANDOM acima).
   dev="$(strings "$PREFIX/$abi/lib/libcurl.so" | grep -E '^/dev/u?random$' || true)"
   if [ "$dev" != "/dev/urandom" ]; then

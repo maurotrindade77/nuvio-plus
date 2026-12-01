@@ -1274,7 +1274,18 @@ static int urlSetopt(void *c, const char *url) {
 }
 #define curl_setopt(c, op, v) ((op) == 10002 ? urlSetopt((c), (const char *)(uintptr_t)(v)) \
                                               : curl_setopt_f((c), (op), (v)))
+#ifdef NV_ANDROID
+static int (*curl_perform_real)(void *);
+static int androidCurlDns;
+static int curl_perform(void *c) {
+  if (androidCurlDns &&
+      (curl_setopt_f(c, 10004 /* CURLOPT_PROXY */, "") ||
+       curl_setopt_f(c, 92 /* CURLOPT_DNS_CACHE_TIMEOUT */, 0L))) return 2;
+  return curl_perform_real(c);
+}
+#else
 static int   (*curl_perform)(void *);
+#endif
 static void  (*curl_cleanup)(void *);
 static int   (*curl_global)(long);
 static void *(*slist_append)(void *, const char *);
@@ -1491,14 +1502,29 @@ static int hostOcioso(const char *url, unsigned long agora) {
 #define REDE_ESTAC_MAX 3
 #define REDE_ESTAC_HOSTS 6
 #define REDE_ESTAC_VALE_MS 15000UL
-typedef struct { void *c; unsigned long ms; int nh; char h[REDE_ESTAC_HOSTS][96]; } Estac;
+typedef struct {
+  void *c;
+  unsigned long ms;
+  int nh;
+#ifdef NV_ANDROID
+  unsigned dnsGeracao;
+#endif
+  char h[REDE_ESTAC_HOSTS][96];
+} Estac;
+#ifdef NV_ANDROID
+static _Thread_local unsigned dnsGeracaoHandle;
+#endif
 static Estac estac[REDE_ESTAC_MAX];
 static pthread_mutex_t estacTrava = PTHREAD_MUTEX_INITIALIZER;
 // Chamar com estacTrava: joga fora os que passaram da validade.
 static void estacVelhos(unsigned long agora) {
   int i;
   for (i = 0; i < REDE_ESTAC_MAX; i++)
-    if (estac[i].c && agora - estac[i].ms > REDE_ESTAC_VALE_MS) {
+    if (estac[i].c && (agora - estac[i].ms > REDE_ESTAC_VALE_MS
+#ifdef NV_ANDROID
+        || (androidCurlDns && estac[i].dnsGeracao != android_dns_geracao())
+#endif
+        )) {
       if (curl_cleanup) curl_cleanup(estac[i].c);
       estac[i].c = NULL;
     }
@@ -1514,6 +1540,9 @@ static void estacionar(void *c, char h[][96], int nh) {
   }
   if (livre < 0) { livre = velho; if (curl_cleanup) curl_cleanup(estac[livre].c); }
   estac[livre].c = c; estac[livre].ms = agora; estac[livre].nh = nh;
+#ifdef NV_ANDROID
+  estac[livre].dnsGeracao = dnsGeracaoHandle;
+#endif
   for (i = 0; i < nh && i < REDE_ESTAC_HOSTS; i++) snprintf(estac[livre].h[i], 96, "%s", h[i]);
   pthread_mutex_unlock(&estacTrava);
 }
@@ -1538,6 +1567,16 @@ static void *pegarHandle(const char *url) {
   if (!curl_reset) return curl_init();     // libcurl sem reset: como antes
   pthread_once(&handleUma, handleCriarChave);
   c = pthread_getspecific(handleChave);
+#ifdef NV_ANDROID
+  unsigned geracao = android_dns_geracao();
+  if (androidCurlDns && c && dnsGeracaoHandle != geracao) {
+    curl_cleanup(c);
+    pthread_setspecific(handleChave, NULL);
+    hostsEsquecer();
+    c = NULL;
+  }
+  dnsGeracaoHandle = geracao;
+#endif
   if (!c) {
     c = estacTomar(url);
     if (c) pthread_setspecific(handleChave, c);
@@ -1974,7 +2013,11 @@ static int abrirReal(void) {
             __atomic_store_n(&pronto, -1, __ATOMIC_RELEASE); pthread_mutex_unlock(&abrirTrava); return 0; }
   *(void **)(&curl_init)    = dlsym(h, "curl_easy_init");
   *(void **)(&curl_setopt_f)  = dlsym(h, "curl_easy_setopt");
+#ifdef NV_ANDROID
+  *(void **)(&curl_perform_real) = dlsym(h, "curl_easy_perform");
+#else
   *(void **)(&curl_perform) = dlsym(h, "curl_easy_perform");
+#endif
   *(void **)(&curl_cleanup) = dlsym(h, "curl_easy_cleanup");
   *(void **)(&curl_global)  = dlsym(h, "curl_global_init");
   *(void **)(&slist_append) = dlsym(h, "curl_slist_append");
@@ -1997,13 +2040,31 @@ static int abrirReal(void) {
     if (!(r && r[0] == '0')) *(void **)(&curl_reset) = dlsym(h, "curl_easy_reset"); }
   { const char *o = getenv("NUVIO_REDE_OCIOSO_MS");
     if (o && *o) ociosoMaxMs = strtoul(o, NULL, 10); }
-  if (!curl_init || !curl_setopt_f || !curl_perform) {
+  if (!curl_init || !curl_setopt_f ||
+#ifdef NV_ANDROID
+      !curl_perform_real
+#else
+      !curl_perform
+#endif
+      ) {
     printf("[rede] libcurl sem os simbolos esperados\n");
     __atomic_store_n(&pronto, -1, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&abrirTrava);
     return 0;
   }
 #ifdef NV_ANDROID
+  androidCurlDns = android_dns_ativo();
+  if (androidCurlDns) {
+    void (*configure)(char *(*)(const char *));
+    *(void **)(&configure) = dlsym(h, "nuvio_curl_resolver_v1");
+    if (!configure) {
+      printf("[rede] libcurl sem DNS Cloudflare; somente a reserva Android pode atender\n");
+      __atomic_store_n(&pronto, -1, __ATOMIC_RELEASE);
+      pthread_mutex_unlock(&abrirTrava);
+      return 0;
+    }
+    configure(android_dns_resolver);
+  }
   // #266: a Shield (Tegra) para em "rede_preparar" sem imprimir mais nada; a
   // libcurl 8 + mbedTLS 3.6 inicia o PSA/entropia aqui dentro. Marca cada lado.
   entropiaLog();
@@ -3340,9 +3401,18 @@ char *rede_range_headers(const char *raw, int public_only) {
     key = (size_t)(colon - line);
     if ((key == 5 && !strncasecmp(line, "range", key)) ||
         (key == 15 && !strncasecmp(line, "accept-encoding", key))) continue;
-    if (public_only && !((key == 7 && !strncasecmp(line, "referer", key)) ||
-                        (key == 10 && !strncasecmp(line, "user-agent", key)) ||
-                        (key == 6 && !strncasecmp(line, "origin", key)))) continue;
+    if (public_only) {
+      int userAgent = key == 10 && !strncasecmp(line, "user-agent", key);
+#ifdef NV_ANDROID
+      if (androidCurlDns) {
+        /* A caller-provided Referer can itself contain a private URL. */
+        if (!userAgent && !(key == 6 && !strncasecmp(line, "accept", key)) &&
+            !(key == 15 && !strncasecmp(line, "accept-language", key))) continue;
+      } else
+#endif
+      if (!userAgent && !(key == 7 && !strncasecmp(line, "referer", key)) &&
+          !(key == 6 && !strncasecmp(line, "origin", key))) continue;
+    }
     memcpy(out + used, line, n); used += n; out[used++] = '\n';
   }
   out[used] = 0;

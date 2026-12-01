@@ -12,6 +12,8 @@ import androidx.media3.datasource.HttpDataSource
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Collections
@@ -101,6 +103,7 @@ class ParaleloDataSource(
     // Injetaveis para os testes de falha/cancelamento; producao usa a rede real.
     private val novaConexao: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
     private val dormir: (Long) -> Unit = { Thread.sleep(it) },
+    private val origemCredenciais: HttpUrl? = null,
 ) : BaseDataSource(true) {
 
     // ESTATISTICAS AO VIVO (src/estatvivo.h, via NvPlayer.nativeStats): o que
@@ -145,11 +148,13 @@ class ParaleloDataSource(
     class Factory(private val ua: String?, private val props: Map<String, String>,
                   private val unica: HttpDataSource.Factory,
                   private val medidor: PassivoMedidor? = null,
-                  private val token: Long = 0L) : DataSource.Factory {
+                  private val token: Long = 0L,
+                  private val origemCredenciais: HttpUrl? = null,
+                  private val strictDns: Boolean = false) : DataSource.Factory {
         // Uma fabrica por sessao do player (NvPlayer): o destino vale para todas
         // as aberturas dela.
         private val destinos = DestinosAddon()
-        override fun createDataSource(): DataSource = Seletor(ua, props, unica.createDataSource(), medidor, token, destinos)
+        override fun createDataSource(): DataSource = Seletor(ua, props, unica.createDataSource(), medidor, token, destinos, origemCredenciais, strictDns)
     }
 
     // Escolhe por pedido: paralelo para arquivo progressivo, unica para o resto.
@@ -157,11 +162,16 @@ class ParaleloDataSource(
     private class Seletor(private val ua: String?, private val props: Map<String, String>,
                           private val unica: DataSource,
                           private val medidor: PassivoMedidor?, private val token: Long,
-                          private val destinos: DestinosAddon) : DataSource {
+                          private val destinos: DestinosAddon, private val origemCredenciais: HttpUrl?,
+                          private val strictDns: Boolean) : DataSource {
         private var atual: DataSource? = null
         private val ouvintes = ArrayList<androidx.media3.datasource.TransferListener>()
         override fun open(dataSpec: DataSpec): Long {
-            val d = if (serve(dataSpec.uri)) ParaleloDataSource(ua, props, medidor = medidor, token = token, destinos = destinos).also { p ->
+            val d = if (serve(dataSpec.uri)) ParaleloDataSource(
+                ua, props, medidor = medidor, token = token, destinos = destinos,
+                novaConexao = if (strictDns) ({ NvAndroidNetwork.connection(it) }) else ({ it.openConnection() as HttpURLConnection }),
+                origemCredenciais = if (strictDns) origemCredenciais else null,
+            ).also { p ->
                 for (o in ouvintes) p.addTransferListener(o)
             } else unica
             atual = d
@@ -241,7 +251,10 @@ class ParaleloDataSource(
         // exatamente isso — a fonte ficava em "Opening source" com um 302.
         c.instanceFollowRedirects = false
         if (ua != null) c.setRequestProperty("User-Agent", ua)
-        for ((k, v) in props) c.setRequestProperty(k, v)
+        val encaminhar = origemCredenciais?.let { origem ->
+            u.toString().toHttpUrlOrNull()?.let { NvAndroidNetwork.sameOrigin(origem, it) } == true
+        } ?: true
+        for ((k, v) in props) if (encaminhar || NvAndroidNetwork.publicHeader(k)) c.setRequestProperty(k, v)
         c.setRequestProperty("Accept-Encoding", "identity")
         c.setRequestProperty("Range", if (ultimo >= 0) "bytes=$ini-$ultimo" else "bytes=$ini-")
         return c
@@ -263,6 +276,7 @@ class ParaleloDataSource(
                 desconectar(c)
                 if (loc.isNullOrEmpty()) throw IOException("HTTP $code sem Location")
                 u = URL(u, loc)
+                if (origemCredenciais != null && u.protocol != "http" && u.protocol != "https") throw IOException("Protocolo de redirecionamento inválido")
                 return@repeat
             }
             Estat.hostDe(c.url)
@@ -284,6 +298,7 @@ class ParaleloDataSource(
                 // SocketTimeoutException tambem herda InterruptedIOException:
                 // so a nossa sentinela (ou close/interrupcao real) cancela.
                 if (foiCancelado(e)) throw cancelado(e)
+                if (origemCredenciais != null && e is java.net.UnknownHostException) throw FalhaDownloadParalelo(e)
                 if (tentativa + 1 < TENTATIVAS) {
                     Log.w(TAG, "conexao ${tentativa + 1}/$TENTATIVAS falhou em ${u.host}; tentando de novo")
                     esperarTentativa(tentativa, if (tentativa == 0) atrasoPrimeiraMs else -1L)
@@ -511,6 +526,7 @@ class ParaleloDataSource(
             } catch (e: IOException) {
                 ultimoErro = e
                 if (foiCancelado(e)) throw cancelado(e)
+                if (origemCredenciais != null && e is java.net.UnknownHostException) throw FalhaDownloadParalelo(e)
             } finally {
                 desconectar(c)
                 Estat.conexoes.decrementAndGet()

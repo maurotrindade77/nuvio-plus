@@ -289,6 +289,8 @@ to fix bugs. You can also turn on automatic log sending in Settings.
 
 ## Building
 
+See the [Android Cloudflare DNS guide](docs/features/dns-cloudflare/README.md) for the APK build and device checks.
+
 ```bash
 bash tools/mac.sh              # build and run on macOS (UI only, no video)
 bash tools/linux.sh            # build and run on Linux (UI only, no video)

@@ -133,6 +133,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
     implementation("androidx.media3:media3-exoplayer-dash:1.8.0")
+    implementation("androidx.media3:media3-datasource-okhttp:1.8.0")
+    implementation("dnsjava:dnsjava:3.6.3")
     // Decodificador de AUDIO por FFmpeg (DTS, DTS-HD, TrueHD, E-AC-3...) para
     // quando a TV nao tem o decodificador nem passa o bitstream adiante: sem
     // ele a fonte toca muda (evento 9). Compilado e publicado pela Jellyfin no
@@ -147,5 +149,6 @@ dependencies {
     }
     implementation("androidx.core:core-ktx:1.13.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 

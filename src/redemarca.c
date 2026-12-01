@@ -21,10 +21,14 @@ void redemarca_observar(uint64_t seq, int conhecida) {
 }
 #ifdef NV_ANDROID
 #include <jni.h>
+#include "android.h"
 JNIEXPORT void JNICALL
 Java_space_nuvio_nativelegacy_NuvioActivity_nativeRedeAlterou(JNIEnv *env,
     jobject act, jlong seq, jboolean conhecida) {
   (void)env; (void)act;
-  if (seq > 0) redemarca_observar((uint64_t)seq, conhecida == JNI_TRUE);
+  if (seq > 0) {
+    android_dns_rede_alterou();
+    redemarca_observar((uint64_t)seq, conhecida == JNI_TRUE);
+  }
 }
 #endif

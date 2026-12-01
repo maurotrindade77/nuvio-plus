@@ -725,6 +725,9 @@ typedef enum {
   // Hero logo and information size (0 Normal, 1 Grande, 2 Muito grande). LOCAL, append-only.
   AJ_HERO_TAMANHO,
   AJ_HERO_PASTA_DETALHES, // Device-local folder hero details, append-only; on by default.
+#ifdef NV_ANDROID
+  AJ_DNS_CLOUDFLARE, AJ_DNS_TESTAR,
+#endif
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -1863,6 +1866,10 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Suavizar degradês", V_DEGRADES, 3),
   ESC("Tamanho do destaque", V_HERO_TAMANHO, 3),       // local: heroSizeLocal
   ESC("Mostrar detalhes da pasta no destaque", V_LIGA, 2),
+#ifdef NV_ANDROID
+  ACAO("DNS Cloudflare integrado"),
+  ACAO("Testar DNS Cloudflare"),
+#endif
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2196,6 +2203,9 @@ static const char *CHAVE[] = {
   "suavizarDegradesLocal",
   "heroSizeLocal",
   "heroFolderDetailsLocal",
+#ifdef NV_ANDROID
+  "-dnsCloudflare", "-dnsTestar",
+#endif
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -6046,6 +6056,9 @@ static int somenteDesteAparelho(int op) {
     case AJ_PERFIL_PESQ:    /* estado em recomenda.c, por conta: nunca no blob */
     case AJ_PERFIL_EDITAR:
     case AJ_PERFIL_INFANTIL: /* marca por perfil em perfilinfantil.c; a conta nao tem a coluna */
+#ifdef NV_ANDROID
+    case AJ_DNS_CLOUDFLARE: case AJ_DNS_TESTAR:
+#endif
     case AJ_P2P_LIGADO:     /* o servidor P2P e um aparelho da rede desta casa */
     case AJ_P2P_LIMITE:     /* #334: o disco e desta TV */
     case AJ_P2P_DESTINO:    /* #205: pendrive USB desta TV */
@@ -7140,6 +7153,24 @@ static const char *faResumo(int provedores);
 static const char *ffResumo(void);
 static const char *frRegexTexto(void);
 static const char *textoLeitura(int op) {
+#ifdef NV_ANDROID
+  if (op == AJ_DNS_CLOUDFLARE) {
+    int preferencia = android_dns_preferencia();
+    if (preferencia != android_dns_ativo())
+      return preferencia ? i18n("Ligado · reinicie o aplicativo") : i18n("Desligado · reinicie o aplicativo");
+    return preferencia ? i18n("Ligado") : i18n("Desligado");
+  }
+  if (op == AJ_DNS_TESTAR) {
+    if (!android_dns_ativo()) return i18n("Desligado");
+    switch (android_dns_teste(0)) {
+      case 1: return i18n("Testando DNS…");
+      case 2: return i18n("DNS A e AAAA funcionando. Reprodução não testada.");
+      case 3: return i18n("DNS Cloudflare indisponível");
+      case 4: return i18n("DNS retornou somente A ou AAAA.");
+      default: return "";
+    }
+  }
+#endif
   size_t n;char *r=ajIptvRascunho(op,&n);
   if(r) {
     if(!r[0])return i18n("Não configurado");
@@ -7214,6 +7245,10 @@ static const char *textoLeitura(int op) {
   if (op == AJ_FONTE_ADDONS_PERM) return frResumo(0);
   if (op == AJ_FONTE_PLUGINS_PERM) return frResumo(1);
   if (op == AJ_FONTE_REGEX_PADRAO) return frRegexTexto();
+#if defined(NV_ANDROID) && defined(NV_P2P_MOTOR)
+  if (op == AJ_P2P_URL && !p2pEndereco[0] && android_dns_ativo())
+    return i18n("Indisponível com os ajustes atuais.");
+#endif
   if (op == AJ_P2P_URL) return p2pEndereco[0] ? p2pEndereco
                              : p2pmotor_disponivel() ? i18n("Nesta TV") : i18n("Não configurado");
   if (op >= AJ_JF_SERVIDOR && op <= AJ_JF_SAIR) return jfTexto(op);
@@ -7995,6 +8030,10 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_PERFIL_EDITAR: return "Apelido, bio, gêneros e o que mostrar no perfil; a atividade compartilhada só com amigos (desligada por padrão); pedidos de amizade recebidos e a lista de bloqueados.";
     case AJ_P2P_LIMITE: return "Quanto do armazenamento da TV o P2P pode usar enquanto toca; Automático usa até metade do espaço livre. Se o vídeo for maior, ele continua tocando e a TV guarda só o trecho perto de onde você está (em pendrive FAT ou exFAT, ele para no limite).";
     case AJ_P2P_DESTINO: return "Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.";
+#ifdef NV_ANDROID
+    case AJ_DNS_CLOUDFLARE: return "Usa DoH (1.1.1.1, 1.0.0.1) nas conexões abrangidas do app. O DNS do Android fica como está. Reinicie o aplicativo e reabra a reprodução após mudar. O P2P local fica indisponível quando ligado.";
+    case AJ_DNS_TESTAR: return "Consulta A e AAAA com o resolvedor ativo. Este teste verifica somente o DNS.";
+#endif
     case AJ_P2P_TESTAR: return "Pergunta ao servidor se ele responde e qual a versão. Funciona mesmo com o P2P desligado, para conferir o endereço antes de ligar.";
     case AJ_CURADORIA_URL: return "A fileira Herói mostra um único cartão do tamanho da fileira. Com este endereço, o título vem da curadoria do Nuvio Legacy (um JSON com imdb e texto); sem resposta, o primeiro título da fileira. Vazio desliga.";
     case AJ_POSTER_PROV: return "Troca os cartazes retrato por um pronto de um serviço externo, com notas, selos 4K/HDR e faixa Top 10 no próprio cartaz. SpatialPosters (instância pública ou a sua), RPDB (com chave) ou um modelo de URL seu. Só cartazes de card: o destaque e os fundos não mudam. Se o serviço não responde, volta ao cartaz normal.";
@@ -9980,6 +10019,20 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp >= AJ_EM_SERVIDOR && focoOp <= AJ_EM_SAIR) { emAtivar(focoOp); return; }
     if (focoOp >= AJ_PX_ENTRAR && focoOp <= AJ_PX_SAIR) { pxAtivar(focoOp); return; }
     if (focoOp == AJ_PERFIL_EDITAR) { pessoas_abrir_perfil(); return; }
+#ifdef NV_ANDROID
+    if (focoOp == AJ_DNS_CLOUDFLARE) {
+      int ligado = !android_dns_preferencia();
+      if (!android_dns_definir(ligado)) uxNotificar("Não foi possível agora. Tente novamente.");
+      else if (ligado != android_dns_ativo()) uxNotificar("Reinicie o aplicativo e reabra a reprodução.");
+      else uxNotificar("Ajuste salvo nesta TV.");
+      return;
+    }
+    if (focoOp == AJ_DNS_TESTAR) {
+      if (android_dns_ativo()) android_dns_teste(1);
+      else uxNotificar("Ligue o DNS Cloudflare e reinicie o aplicativo.");
+      return;
+    }
+#endif
     if (focoOp == AJ_P2P_TESTAR) { p2pTesteIniciar(); return; }
     if (focoOp >= AJ_POSTER_INST && focoOp <= AJ_POSTER_TESTAR) { pstAtivar(focoOp); return; }
     if (debIdx(focoOp) >= 0) {

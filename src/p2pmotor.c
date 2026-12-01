@@ -7,6 +7,9 @@
 // Sem nftw e sem strcasestr/usleep: no .tpk o -include src/tpk.h chega antes
 // de qualquer _GNU_SOURCE e essas declaracoes somem (medido no p2p2).
 #include "p2pmotor.h"
+#if defined(NV_ANDROID) && defined(NV_P2P_MOTOR)
+#include "android.h"
+#endif
 #include "p2p.h"
 #include "dados.h"
 #include "androidcache.h"
@@ -151,6 +154,9 @@ static int usbRejeitar(const char *path, P2pmUsbMotivo reason, int error, int re
 static unsigned vigiaMs = P2PM_VIGIA_MS;
 
 static const P2pmOps *ops(void) {
+#if defined(NV_ANDROID) && defined(NV_P2P_MOTOR)
+  if (android_dns_ativo()) return NULL; /* The embedded tracker/DHT resolver is independent. */
+#endif
   return temOpsInjetado ? opsInjetado : p2pmotor_ops_reais();
 }
 
@@ -835,6 +841,9 @@ const char *p2pmotor_versao(void) {
 }
 
 const char *p2pmotor_motivo_indisponivel(void) {
+#if defined(NV_ANDROID) && defined(NV_P2P_MOTOR)
+  if (android_dns_ativo()) return "embedded P2P unavailable with Cloudflare DNS";
+#endif
   // So para o log (a tela diz "sem motor neste pacote", com i18n).
   if (ops()) return "";
   if (p2pmotor_motor_erro()[0]) return p2pmotor_motor_erro();

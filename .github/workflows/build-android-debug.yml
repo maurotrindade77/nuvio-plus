@@ -1,0 +1,65 @@
+name: Build Android Debug
+
+on:
+  push:
+    branches: [android-cloudflare-dns]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android APKs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NUVIO_P2P_MOTOR: none
+      RUSTUP_TOOLCHAIN: '1.88.0'
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Set up Android and Rust
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          sdkmanager --install 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          rustup toolchain install 1.88.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Build native dependencies
+        run: bash tools/android/deps.sh
+
+      - name: Build universal and Lite APKs
+        run: |
+          bash tools/android.sh --debug-only
+          NUVIO_APK_LITE=1 bash tools/android.sh --debug-only
+
+      - name: Upload universal APK
+        id: universal
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Nuvio-Android-Debug-Universal
+          path: build/android/Nuvio-*-android-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Lite APKs
+        id: lite
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Nuvio-Android-Debug-Lite
+          path: build/android/Nuvio-*-android-lite-*-debug.apk
+          if-no-files-found: error
+
+      - name: Publish download links
+        env:
+          UNIVERSAL_URL: ${{ steps.universal.outputs.artifact-url }}
+          LITE_URL: ${{ steps.lite.outputs.artifact-url }}
+        run: |
+          printf '## Android Debug APKs\n\n- [Universal](%s)\n- [Lite ARM64 and ARMv7](%s)\n' \
+            "$UNIVERSAL_URL" "$LITE_URL" >> "$GITHUB_STEP_SUMMARY"

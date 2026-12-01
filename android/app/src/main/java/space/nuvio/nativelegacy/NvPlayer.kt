@@ -30,6 +30,9 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.drm.DefaultDrmSessionManagerProvider
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.HttpDataSource
@@ -1264,8 +1267,6 @@ object NvPlayer {
         else Triple(50_000, 50_000, autoBytes)
         val r = RecursosPlayer(CargaPlayer(minMs, maxMs, bytes, preparando), maxMs, if (preparando) idiomaAudio else "")
         try {
-            val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
             val props = HashMap<String, String>()
             var ua: String? = null
             for (linha in cabecalhos.split('\n')) {
@@ -1274,10 +1275,26 @@ object NvPlayer {
                 val nome = linha.substring(0, i).trim()
                 val valor = linha.substring(i + 1).trim()
                 if (nome.isEmpty()) continue
-                if (nome.equals("User-Agent", ignoreCase = true)) { http.setUserAgent(valor); ua = valor }
+                if (nome.equals("User-Agent", ignoreCase = true)) ua = valor
                 else props[nome] = valor
             }
-            http.setDefaultRequestProperties(props)
+            val strictDns = NvAndroidNetwork.strict
+            val origin = url.toHttpUrlOrNull()
+            fun httpFactory(revalidation: Boolean = false): HttpDataSource.Factory {
+                val headers = if (revalidation) props.filterKeys {
+                    !it.equals("If-None-Match", true) && !it.equals("If-Modified-Since", true)
+                } else props
+                return if (strictDns) {
+                    OkHttpDataSource.Factory(NvAndroidNetwork.calls(origin, revalidation))
+                        .setUserAgent(ua).setDefaultRequestProperties(headers)
+                } else {
+                    DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+                        .setConnectTimeoutMs(if (revalidation) 2000 else 15000)
+                        .setReadTimeoutMs(if (revalidation) 2000 else 20000)
+                        .setUserAgent(ua).setDefaultRequestProperties(headers)
+                }
+            }
+            val http = httpFactory()
             val limited = !preparando && limitedNext
             // Check only once per player. HLS segments share the same connection gate.
             val checked = java.util.concurrent.atomic.AtomicBoolean()
@@ -1310,7 +1327,7 @@ object NvPlayer {
             }
             r.rede = { token ->
                 val rede: DataSource.Factory = if (limited) serialHttp
-                    else ParaleloDataSource.Factory(ua, props, http, medidor, token)
+                    else ParaleloDataSource.Factory(ua, props, http, medidor, token, origin, strictDns)
                 r.cache?.fabrica(rede) ?: rede
             }
             val origemPreparo = r.cache?.fabrica(serialHttp) ?: serialHttp
@@ -1334,14 +1351,15 @@ object NvPlayer {
                 .setLoadErrorHandlingPolicy(PoliticaErroParalelo())
                 .setDataSourceFactory(if (limited) DefaultDataSource.Factory(act, r.origem) else LivePlaylistDataSource.Factory(
                     DefaultDataSource.Factory(act, r.origem),
-                    DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
-                        .setConnectTimeoutMs(2000).setReadTimeoutMs(2000)
-                        .setUserAgent(ua).setDefaultRequestProperties(props.filterKeys {
-                            !it.equals("If-None-Match", true) && !it.equals("If-Modified-Since", true)
-                        }),
+                    httpFactory(revalidation = true),
                     report = { Log.i(TAG, it) },
                     liveTsUri = Uri.parse(url).takeIf { LivePlaylistDataSource.isLiveTs(it) },
                 ))
+            if (strictDns) r.fabricaMidia.setDrmSessionManagerProvider(
+                DefaultDrmSessionManagerProvider().apply {
+                    setDrmHttpDataSourceFactory(OkHttpDataSource.Factory(NvAndroidNetwork.calls()))
+                },
+            )
             if (construir) construirPlayer(act, r)
             Log.i(TAG, "[player] buffer preset=$preset min=${minMs / 1000}s max=${maxMs / 1000}s teto=${bytes shr 20}MB preparo=$preparando")
             return r
@@ -2152,7 +2170,10 @@ object NvPlayer {
                 .joinToString(" <- ") { camposErroCausa(it) }
             val diagnostico = "${error.errorCodeName} (${error.errorCode}) renderer=$renderer erro=${camposErroCausa(error)} causa=$causa"
             Log.w(TAG, "[player] onPlayerError loadMs=${SystemClock.elapsedRealtime() - abriuEm} $diagnostico")
-            try { nativeErroTexto(diagnostico) } catch (_: Throwable) {}
+            val falhaDns = generateSequence(error as Throwable) { it.cause }.take(12)
+                .any { it is CloudflareDns.Unavailable }
+            try { nativeErroTexto(if (falhaDns) "DNS Cloudflare indisponível (DoH)" else diagnostico) }
+            catch (_: Throwable) {}
             // Decoder que falha nos primeiros 5 s: o recurso pode estar sendo
             // solto por outro app (ResourceConflict do Tizen); reabre uma vez.
             val cedo = SystemClock.elapsedRealtime() - abriuEm < RETRY_DECODER_MS

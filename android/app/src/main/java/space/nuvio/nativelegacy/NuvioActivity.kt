@@ -205,6 +205,7 @@ class NuvioActivity : SDLActivity() {
             return
         }
         jaCriada = true
+        NvAndroidNetwork.start(getSharedPreferences("nuvio_network", Context.MODE_PRIVATE))
         prepararAmbiente()
         aplicarOrientacaoTouch()
         super.onCreate(savedInstanceState)
@@ -374,6 +375,8 @@ class NuvioActivity : SDLActivity() {
             return
         }
         redeSequencia++
+        NvAndroidNetwork.networkChanged()
+        dnsTeste.set(null)
         val conhecida = !redeFechada && redeAtual != null && redeLink != null &&
             redeCap?.let { (it and 3) == 3 } == true && !redeBloqueada
         // The passive StreamFit meter tags its windows with the same epoch.
@@ -565,6 +568,33 @@ class NuvioActivity : SDLActivity() {
         }
     }
 
+    // Chamadas do SDL/JNI. A política é estável durante a vida do processo.
+    fun dnsModoAtivo(): Int = if (NvAndroidNetwork.strict) 1 else 0
+    fun dnsPreferencia(): Int = if (NvAndroidNetwork.preference()) 1 else 0
+    fun dnsDefinir(ligado: Boolean): Int = if (NvAndroidNetwork.save(ligado)) 1 else 0
+    fun dnsResolver(host: String): String? = try { NvAndroidNetwork.addresses(host) }
+        catch (_: CloudflareDns.Unavailable) { null }
+        catch (_: java.net.UnknownHostException) { "" }
+
+    private class DnsDiagnostic(val code: Int)
+    private val dnsTeste = java.util.concurrent.atomic.AtomicReference<DnsDiagnostic?>()
+    fun dnsDiagnostico(iniciar: Boolean): Int {
+        if (iniciar && NvAndroidNetwork.strict) {
+            val estado = dnsTeste.get()
+            val pendente = DnsDiagnostic(1)
+            if (estado?.code != 1 && dnsTeste.compareAndSet(estado, pendente)) {
+                kotlin.concurrent.thread(name = "nuvio-doh-test", isDaemon = true) {
+                    val resultado = try {
+                        val addresses = NvAndroidNetwork.addresses("cloudflare-dns.com").split(' ')
+                        if (addresses.any { ':' in it } && addresses.any { ':' !in it }) 2 else 4
+                    } catch (_: Exception) { 3 }
+                    dnsTeste.compareAndSet(pendente, DnsDiagnostic(resultado))
+                }
+            }
+        }
+        return dnsTeste.get()?.code ?: 0
+    }
+
     // HTTP PELA PILHA DO ANDROID (#266/#332, src/android.c android_http).
     // Reserva da libcurl do APK para pedidos simples (conta, login, Supabase):
     // em Shield/BRAVIA a init da libcurl nao voltava e o login esperava 20 s
@@ -573,8 +603,8 @@ class NuvioActivity : SDLActivity() {
     fun httpPedir(metodo: String, url: String, cabs: String, corpo: ByteArray?, prazoMs: Int): ByteArray {
         var con: java.net.HttpURLConnection? = null
         return try {
-            con = java.net.URL(url).openConnection() as java.net.HttpURLConnection
             val prazo = if (prazoMs > 0) prazoMs else 20000
+            con = NvAndroidNetwork.connection(java.net.URL(url), prazo)
             con.connectTimeout = minOf(prazo, 10000)
             con.readTimeout = prazo
             con.instanceFollowRedirects = true
@@ -608,7 +638,11 @@ class NuvioActivity : SDLActivity() {
             System.arraycopy(dados, 0, r, 8, dados.size)
             r
         } catch (e: Throwable) {
-            val m = (e.javaClass.simpleName + ": " + (e.message ?: "")).take(180).toByteArray()
+            val m = when (e) {
+                is CloudflareDns.Unavailable -> "Cloudflare DNS (DoH) indisponível"
+                is java.net.UnknownHostException -> "DNS: host sem endereço"
+                else -> e.javaClass.simpleName
+            }.toByteArray()
             val r = ByteArray(8 + m.size)
             System.arraycopy(m, 0, r, 8, m.size)
             r

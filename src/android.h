@@ -68,6 +68,13 @@ void android_etapa(const char *nome);
 char *android_http(const char *verbo, const char *url, const char *cabs,
                    const char *corpo, int prazoMs, int *status, int *retryAfter, long *n,
                    char *erro, size_t nErro);
+int android_dns_ativo(void);
+int android_dns_preferencia(void);
+int android_dns_definir(int ligado);
+int android_dns_teste(int iniciar);
+unsigned android_dns_geracao(void);
+void android_dns_rede_alterou(void);
+char *android_dns_resolver(const char *host);
 void android_quadro(void);
 #endif
 #endif
