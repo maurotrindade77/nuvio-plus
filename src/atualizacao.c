@@ -987,8 +987,8 @@ static int podeReconsultar(void) {
 }
 
 void atualizacao_verificar(void) {
-#ifdef NV_DTS_DEBUG
-  return; /* Debug IPKs are installed explicitly, outside production updates. */
+#if defined(NV_DTS_DEBUG) || defined(NV_ANDROID_DEBUG)
+  return; /* Debug packages have their own distribution and signing. */
 #endif
   static long ultChamada;
   long rel = (long)time(NULL);
@@ -1011,7 +1011,7 @@ void atualizacao_verificar(void) {
 }
 
 void atualizacao_procurar_agora(void) {
-#ifdef NV_DTS_DEBUG
+#if defined(NV_DTS_DEBUG) || defined(NV_ANDROID_DEBUG)
   return;
 #endif
   if (!mtx) mtx = SDL_CreateMutex();

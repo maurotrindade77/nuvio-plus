@@ -6734,6 +6734,9 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_FALHA_RD_LIMITE && op <= AJ_FALHA_AD_LIMITE) return 1;
   // Only the shared parent appears in the category; these editors are its children.
   if (op == AJ_FILTRO_TAM_MAX || op == AJ_FILTRO_GRUPOS) return 1;
+#ifdef NV_ANDROID_DEBUG
+  if (op == AJ_ATUALIZAR) return 1;
+#endif
 #ifndef NV_TOUCH_UI
   if (op == AJ_INTERFACE_MODO) return 1;
 #endif

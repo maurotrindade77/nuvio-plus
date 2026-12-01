@@ -738,6 +738,12 @@ float menu_barra_borda(void) {
 }
 
 static void menu_desenharCorpo_(Uint32 agora);
+#ifdef NV_TOUCH_UI
+static void toqueAbrirMenuHome(int a, int b) {
+  (void)a; (void)b;
+  ponteiro_borda_ativar();
+}
+#endif
 // Camada ampliada no fator fixo do menu (NV_MENU_ESCALA): o corpo desenha na
 // tela virtual dele.
 void menu_desenhar(Uint32 agora) {
@@ -749,6 +755,15 @@ void menu_desenhar(Uint32 agora) {
 static void menu_desenharCorpo_(Uint32 agora) {
 #ifdef NV_TOUCH_UI
   if (layout_modo_mobile() && !aberto && !ponteiro_borda_registrada()) return;
+  if (layout_modo_mobile() && NV_TELA_W < NV_TELA_H && destino == MENU_INICIO &&
+      !aberto && !sobre && !railFixa() && desliza < 0.002f && expande <= 0.004f) {
+    const char *rotulo = i18n("Menu");
+    float largura = fmaxf(MK(144), txt_largura(TXT_BODY, rotulo) + MK(86));
+    GfxRect alvo = {MK(42), MK(42), largura, MK(84)};
+    botao_pilula(alvo, rotulo, "aj_menu", 0, 1, 0, 1);
+    ponteiro_alvo(alvo.x, alvo.y, alvo.w, alvo.h, NULL, toqueAbrirMenuHome, 0, 0);
+    return;
+  }
 #endif
   (void)agora;
   if (tvAtivo()) { tvDesenhar(); return; }
