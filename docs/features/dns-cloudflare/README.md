@@ -28,6 +28,8 @@ NUVIO_APK_LITE=1 bash tools/android.sh --debug-only
 
 Para testar login e fontes autenticadas, use a configuração de serviço do fork em `local.properties` ou aponte `NUVIO_PROPERTIES` para um arquivo local protegido. `NUVIO_REQUIRE_CORE=1` exige essa configuração nos comandos de empacotamento. Os APKs de verificação podem ser compilados sem essa configuração para testar a integração e a instalação.
 
+O workflow Debug do GitHub gera essas propriedades a partir da versão oficial Lite ARM64 2.0.8, verificada por SHA-256. Ele verifica cada ABI empacotada antes de publicar os APKs. O arquivo temporário contém a chave pública `anon` de cliente e as URLs do serviço e do QR.
+
 O primeiro comando recompila a libcurl das duas ABIs com o adaptador DoH. A build Debug usa o sufixo existente `.strictdebug` e escreve o APK universal ou os dois APKs Lite em `build/android/`. A build de produção usa o procedimento e a chave de assinatura existentes. Para diagnóstico da build com o parser C, use `NUVIO_RUST_MKVCORE=0` no comando de empacotamento.
 
 Para os testes JVM, depois de preparar as fontes SDL e o estágio pelo script de compilação:

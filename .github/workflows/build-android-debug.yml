@@ -15,6 +15,7 @@ jobs:
     env:
       NUVIO_P2P_MOTOR: none
       RUSTUP_TOOLCHAIN: '1.88.0'
+      NUVIO_REQUIRE_CORE: '1'
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -42,6 +43,31 @@ jobs:
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Prepare public Nuvio login settings
+        run: |
+          reference="$RUNNER_TEMP/nuvio-reference-2.0.8.apk"
+          properties="$RUNNER_TEMP/nuvio-login.properties"
+          curl -fsSL --retry 3 'https://github.com/VRF-Tech/nuvio-native-legacy/releases/download/v2.0.8/Nuvio-2.0.8-android-lite-arm64.apk' -o "$reference"
+          python3 tools/android/login-config.py "$reference" --properties "$properties"
+          while IFS='=' read -r name value; do
+            if [ "$name" = NUVIO_SUPABASE_ANON_KEY ]; then
+              printf '::add-mask::%s\n' "$value"
+            fi
+          done < "$properties"
+          printf 'NUVIO_PROPERTIES=%s\n' "$properties" >> "$GITHUB_ENV"
+          NUVIO_PROPERTIES="$properties" bash tools/env.sh --require-core >/dev/null
+
+      - name: Check the public Nuvio auth endpoint
+        run: |
+          api=$(sed -n 's/^NUVIO_SUPABASE_URL=//p' "$NUVIO_PROPERTIES")
+          key=$(sed -n 's/^NUVIO_SUPABASE_ANON_KEY=//p' "$NUVIO_PROPERTIES")
+          if status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' \
+              -H "apikey: $key" "$api/auth/v1/settings") && [ "$status" = 200 ]; then
+            echo "::notice title=Nuvio auth check::The public client key was accepted (HTTP 200)."
+          else
+            echo "::warning title=Nuvio auth check::The runner could not verify the public client key (HTTP ${status:-000})."
           fi
 
       - name: Build native dependencies
@@ -78,6 +104,11 @@ jobs:
           export -f curl
           build 0
           build 1
+
+      - name: Verify login settings in every APK
+        run: |
+          python3 tools/android/login-config.py "$RUNNER_TEMP/nuvio-reference-2.0.8.apk" --verify \
+            build/android/Nuvio-*-android-debug.apk build/android/Nuvio-*-android-lite-*-debug.apk
 
       - name: Upload universal APK
         id: universal
