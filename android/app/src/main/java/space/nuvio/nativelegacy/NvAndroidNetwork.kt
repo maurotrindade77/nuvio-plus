@@ -65,6 +65,14 @@ internal object NvAndroidNetwork {
         return addresses.joinToString(" ") { it.hostAddress ?: "" }
     }
 
+    fun probeDns(): CloudflareDns.Probe {
+        check(strict && Looper.myLooper() != Looper.getMainLooper())
+        val network = network()
+        val result = network.dns.probe()
+        if (current !== network) throw CloudflareDns.Unavailable()
+        return result
+    }
+
     fun calls(origin: HttpUrl? = null, revalidation: Boolean = false): Call.Factory = Call.Factory { request ->
         val network = network()
         val client = if (revalidation) network.revalidation else network.redirect

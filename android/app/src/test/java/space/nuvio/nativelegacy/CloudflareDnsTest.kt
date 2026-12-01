@@ -61,6 +61,47 @@ class CloudflareDnsTest {
         assertEquals(4, attempts.size)
     }
 
+    @Test fun eachDiagnosticRefreshesBothFamiliesEvenWhenLookupIsCached() {
+        val attempts = mutableListOf<Pair<Int, Int>>()
+        val dns = CloudflareDns({ endpoint, query, _ ->
+            attempts += endpoint to Message(query).question.type
+            reply(query)
+        }, { 0L })
+
+        dns.lookup(CloudflareDns.HOST)
+        assertEquals(CloudflareDns.Probe(1, 1), dns.probe())
+        assertEquals(CloudflareDns.Probe(1, 1), dns.probe())
+        dns.lookup(CloudflareDns.HOST)
+
+        val queryPair = listOf(0 to Type.A, 0 to Type.AAAA)
+        assertEquals(queryPair + queryPair + queryPair, attempts)
+    }
+
+    @Test fun diagnosticReportsTheRouteForEachFamilyAndRetriesOnTheNextTest() {
+        var primaryIpv6Fails = true
+        val dns = CloudflareDns({ endpoint, query, _ ->
+            if (primaryIpv6Fails && endpoint == 0 && Message(query).question.type == Type.AAAA)
+                throw SocketTimeoutException()
+            reply(query)
+        }, { 0L })
+
+        assertEquals(CloudflareDns.Probe(1, 2), dns.probe())
+        primaryIpv6Fails = false
+        assertEquals(CloudflareDns.Probe(1, 1), dns.probe())
+    }
+
+    @Test fun diagnosticReportsMissingFamiliesWithoutFallbackToSystemDns() {
+        var answerIpv4 = true
+        val dns = CloudflareDns({ _, query, _ ->
+            if (answerIpv4 && Message(query).question.type == Type.A) reply(query)
+            else throw ConnectException()
+        }, { 0L })
+
+        assertEquals(CloudflareDns.Probe(1, 0), dns.probe())
+        answerIpv4 = false
+        assertEquals(CloudflareDns.Probe(), dns.probe())
+    }
+
     @Test fun primaryConnectionFailureReadTimeoutAndHttpFailureUseAlternate() {
         for (error in listOf(ConnectException(), SocketTimeoutException(), IOException("HTTP 503"))) {
             val attempts = mutableListOf<Int>()

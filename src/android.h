@@ -71,7 +71,15 @@ char *android_http(const char *verbo, const char *url, const char *cabs,
 int android_dns_ativo(void);
 int android_dns_preferencia(void);
 int android_dns_definir(int ligado);
-int android_dns_teste(int iniciar);
+typedef enum {
+  ANDROID_DNS_IDLE, ANDROID_DNS_RUNNING, ANDROID_DNS_DONE, ANDROID_DNS_NETWORK_CHANGED
+} AndroidDnsFase;
+typedef struct {
+  int tentativa;
+  AndroidDnsFase fase;
+  int rotaA, rotaAAAA; /* 1-4 = Cloudflare endpoint, 0 = no address. */
+} AndroidDnsTeste;
+int android_dns_teste(int iniciar, AndroidDnsTeste *teste);
 unsigned android_dns_geracao(void);
 void android_dns_rede_alterou(void);
 char *android_dns_resolver(const char *host);

@@ -376,7 +376,7 @@ class NuvioActivity : SDLActivity() {
         }
         redeSequencia++
         NvAndroidNetwork.networkChanged()
-        dnsTeste.set(null)
+        dnsTeste.networkChanged()
         val conhecida = !redeFechada && redeAtual != null && redeLink != null &&
             redeCap?.let { (it and 3) == 3 } == true && !redeBloqueada
         // The passive StreamFit meter tags its windows with the same epoch.
@@ -576,23 +576,11 @@ class NuvioActivity : SDLActivity() {
         catch (_: CloudflareDns.Unavailable) { null }
         catch (_: java.net.UnknownHostException) { "" }
 
-    private class DnsDiagnostic(val code: Int)
-    private val dnsTeste = java.util.concurrent.atomic.AtomicReference<DnsDiagnostic?>()
-    fun dnsDiagnostico(iniciar: Boolean): Int {
-        if (iniciar && NvAndroidNetwork.strict) {
-            val estado = dnsTeste.get()
-            val pendente = DnsDiagnostic(1)
-            if (estado?.code != 1 && dnsTeste.compareAndSet(estado, pendente)) {
-                kotlin.concurrent.thread(name = "nuvio-doh-test", isDaemon = true) {
-                    val resultado = try {
-                        val addresses = NvAndroidNetwork.addresses("cloudflare-dns.com").split(' ')
-                        if (addresses.any { ':' in it } && addresses.any { ':' !in it }) 2 else 4
-                    } catch (_: Exception) { 3 }
-                    dnsTeste.compareAndSet(pendente, DnsDiagnostic(resultado))
-                }
-            }
-        }
-        return dnsTeste.get()?.code ?: 0
+    private val dnsTeste = DnsDiagnostic(NvAndroidNetwork::probeDns)
+
+    fun dnsDiagnostico(iniciar: Boolean): IntArray {
+        if (iniciar && NvAndroidNetwork.strict) dnsTeste.start()
+        return dnsTeste.snapshot.values
     }
 
     // HTTP PELA PILHA DO ANDROID (#266/#332, src/android.c android_http).

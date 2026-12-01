@@ -1,6 +1,6 @@
 # DNS Cloudflare integrado no Android
 
-A opção fica em **Ajustes → Reprodução → Rede**. A instalação nova começa com o DNS Cloudflare ligado. A escolha fica no aparelho e entra em vigor ao encerrar e abrir o aplicativo em um novo processo. Depois, abra a reprodução novamente. O teste ao lado verifica A e AAAA com o resolvedor do processo atual e informa quando apenas uma família responde. A verificação de DNS é independente da reprodução.
+A opção fica em **Ajustes → Reprodução → Rede**. A instalação nova começa com o DNS Cloudflare ligado. A escolha fica no aparelho e entra em vigor ao encerrar e abrir o aplicativo em um novo processo. Depois, abra a reprodução novamente. A linha mostra o modo em uso pelo app e avisa se a alteração aguarda a reinicialização. Cada acionamento de **Testar DNS Cloudflare** recebe um novo número e consulta diretamente o resolvedor DoH do app. O resultado mostra quais registros responderam e o IP da rota usada para cada família. Ao mudar de rede, execute um novo teste. A verificação de DNS é independente da reprodução.
 
 ## Arquitetura e alcance
 

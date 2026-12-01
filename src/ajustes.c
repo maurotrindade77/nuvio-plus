@@ -7155,20 +7155,29 @@ static const char *frRegexTexto(void);
 static const char *textoLeitura(int op) {
 #ifdef NV_ANDROID
   if (op == AJ_DNS_CLOUDFLARE) {
-    int preferencia = android_dns_preferencia();
-    if (preferencia != android_dns_ativo())
-      return preferencia ? i18n("Ligado · reinicie o aplicativo") : i18n("Desligado · reinicie o aplicativo");
-    return preferencia ? i18n("Ligado") : i18n("Desligado");
+    int ativo = android_dns_ativo(), preferencia = android_dns_preferencia();
+    if (ativo) return preferencia ? i18n("DoH ativo") : i18n("DoH até reiniciar");
+    return preferencia ? i18n("Ativa ao reiniciar") : i18n("DNS do sistema");
   }
   if (op == AJ_DNS_TESTAR) {
+    static char status[96];
+    AndroidDnsTeste teste;
+    const char *resultado;
     if (!android_dns_ativo()) return i18n("Desligado");
-    switch (android_dns_teste(0)) {
-      case 1: return i18n("Testando DNS…");
-      case 2: return i18n("DNS A e AAAA funcionando. Reprodução não testada.");
-      case 3: return i18n("DNS Cloudflare indisponível");
-      case 4: return i18n("DNS retornou somente A ou AAAA.");
+    if (!android_dns_teste(0, &teste)) return i18n("Indisponível");
+    switch (teste.fase) {
+      case ANDROID_DNS_RUNNING: resultado = i18n("Testando DNS…"); break;
+      case ANDROID_DNS_NETWORK_CHANGED: resultado = i18n("Rede mudou"); break;
+      case ANDROID_DNS_DONE:
+        if (teste.rotaA && teste.rotaAAAA) resultado = "A/AAAA OK";
+        else if (teste.rotaA) resultado = "A OK";
+        else if (teste.rotaAAAA) resultado = "AAAA OK";
+        else resultado = i18n("Falhou");
+        break;
       default: return "";
     }
+    snprintf(status, sizeof status, "#%d · %s", teste.tentativa, resultado);
+    return status;
   }
 #endif
   size_t n;char *r=ajIptvRascunho(op,&n);
@@ -8032,7 +8041,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_P2P_DESTINO: return "Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.";
 #ifdef NV_ANDROID
     case AJ_DNS_CLOUDFLARE: return "Usa DoH (1.1.1.1, 1.0.0.1) nas conexões abrangidas do app. O DNS do Android fica como está. Reinicie o aplicativo e reabra a reprodução após mudar. O P2P local fica indisponível quando ligado.";
-    case AJ_DNS_TESTAR: return "Consulta A e AAAA com o resolvedor ativo. Este teste verifica somente o DNS.";
+    case AJ_DNS_TESTAR: return "Faz novas consultas A e AAAA pelo DoH da Cloudflare a cada teste.";
 #endif
     case AJ_P2P_TESTAR: return "Pergunta ao servidor se ele responde e qual a versão. Funciona mesmo com o P2P desligado, para conferir o endereço antes de ligar.";
     case AJ_CURADORIA_URL: return "A fileira Herói mostra um único cartão do tamanho da fileira. Com este endereço, o título vem da curadoria do Nuvio Legacy (um JSON com imdb e texto); sem resposta, o primeiro título da fileira. Vazio desliga.";
@@ -8196,6 +8205,24 @@ static const char *ajudaOpcaoBase(int op) {
 static const char *ajudaOpcao(int op) {
   const char *base = ajudaOpcaoBase(op);
   static char b[2048];
+#ifdef NV_ANDROID
+  if (op == AJ_DNS_TESTAR && android_dns_ativo()) {
+    AndroidDnsTeste teste;
+    if (android_dns_teste(0, &teste)) {
+      if (teste.fase == ANDROID_DNS_NETWORK_CHANGED)
+        return i18n("A rede mudou. Execute um novo teste.");
+      if (teste.fase == ANDROID_DNS_DONE) {
+        // Keep this order aligned with CloudflareDns.ENDPOINTS.
+        const char *rotas[] = {i18n("Sem endereço"), "1.1.1.1", "1.0.0.1",
+                               "2606:4700:4700::1111", "2606:4700:4700::1001"};
+        int a = teste.rotaA >= 1 && teste.rotaA <= 4 ? teste.rotaA : 0;
+        int aaaa = teste.rotaAAAA >= 1 && teste.rotaAAAA <= 4 ? teste.rotaAAAA : 0;
+        snprintf(b, sizeof b, i18n("DoH Cloudflare · A: %s · AAAA: %s."), rotas[a], rotas[aaaa]);
+        return b;
+      }
+    }
+  }
+#endif
   // O endereco da pagina vai junto da ajuda, ao vivo (muda com o IP da TV).
   if (op == AJ_LOG_REDE && logrede_url()[0]) {
     snprintf(b, sizeof b, "%s\n%s", i18n(base), logrede_url());
@@ -10028,8 +10055,9 @@ static void eventoTela(const SDL_Event *e) {
       return;
     }
     if (focoOp == AJ_DNS_TESTAR) {
-      if (android_dns_ativo()) android_dns_teste(1);
-      else uxNotificar("Ligue o DNS Cloudflare e reinicie o aplicativo.");
+      AndroidDnsTeste teste;
+      if (!android_dns_ativo()) uxNotificar(i18n("Ligue o DNS Cloudflare e reinicie o aplicativo."));
+      else if (!android_dns_teste(1, &teste)) uxNotificar(i18n("DNS Cloudflare indisponível"));
       return;
     }
 #endif

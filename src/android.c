@@ -575,7 +575,29 @@ int android_dns_definir(int ligado) {
   return 1;
 }
 
-int android_dns_teste(int iniciar) { return dnsMetodo("dnsDiagnostico", !!iniciar, 3); }
+int android_dns_teste(int iniciar, AndroidDnsTeste *teste) {
+  JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+  jobject act = env ? (jobject)SDL_AndroidGetActivity() : NULL;
+  jclass cls = NULL;
+  jintArray resposta = NULL;
+  jint v[4];
+  int ok = 0;
+  if (!act) return 0;
+  jmethodID m = metodo(env, act, &cls, "dnsDiagnostico", "(Z)[I");
+  if (m) resposta = (jintArray)(*env)->CallObjectMethod(env, act, m, (jboolean)!!iniciar);
+  if (resposta && (*env)->GetArrayLength(env, resposta) == 4) {
+    (*env)->GetIntArrayRegion(env, resposta, 0, 4, v);
+    if (!(*env)->ExceptionCheck(env)) {
+      *teste = (AndroidDnsTeste){v[0], (AndroidDnsFase)v[1], v[2], v[3]};
+      ok = 1;
+    }
+  }
+  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  if (resposta) (*env)->DeleteLocalRef(env, resposta);
+  if (cls) (*env)->DeleteLocalRef(env, cls);
+  (*env)->DeleteLocalRef(env, act);
+  return ok;
+}
 
 unsigned android_dns_geracao(void) {
   return __atomic_load_n(&dnsGeracao, __ATOMIC_ACQUIRE);

@@ -36,7 +36,15 @@ internal class CloudflareDns(
     internal class Unavailable : UnknownHostException("Cloudflare DNS (DoH) indisponível")
     private class InvalidHost : UnknownHostException("DNS Cloudflare: nome sem endereço")
     private class InvalidAnswer : IOException()
-    private data class Answer(val addresses: List<InetAddress>, val expires: Long, val nxDomain: Boolean = false)
+    // Route numbers are 1-based for the Settings JNI bridge. Zero means no
+    // address was obtained for that query type.
+    data class Probe(val a: Int = 0, val aaaa: Int = 0)
+    private data class Answer(
+        val addresses: List<InetAddress>,
+        val expires: Long,
+        val nxDomain: Boolean = false,
+        val route: Int = 0,
+    )
     private data class Cached(val answer: Answer?, val expires: Long)
     private val lock = Any()
     private val cache = LinkedHashMap<Name, Cached>(64, 0.75f, true)
@@ -120,20 +128,32 @@ internal class CloudflareDns(
         return Answer(addresses, minOf(a?.expires ?: partialExpiry, aaaa?.expires ?: partialExpiry))
     }
 
-    private fun query(name: Name, type: Int, deadline: Long): Answer? {
+    fun probe(): Probe {
+        val name = Name.fromString(HOST, Name.root)
+        val start = now()
+        // Use the app's live DoH clients and the same wire validation. Each
+        // user-initiated test has its own route cooldown and no cached answer.
+        val testCooldown = LongArray(ENDPOINTS.size) { Long.MIN_VALUE }
+        val a = query(name, Type.A, start + TOTAL_MS / 2, testCooldown)
+        val aaaa = query(name, Type.AAAA, start + TOTAL_MS, testCooldown)
+        return Probe(a?.takeIf { it.addresses.isNotEmpty() }?.route ?: 0,
+                     aaaa?.takeIf { it.addresses.isNotEmpty() }?.route ?: 0)
+    }
+
+    private fun query(name: Name, type: Int, deadline: Long, routeCooldown: LongArray = cooldown): Answer? {
         val request = Message.newQuery(Record.newRecord(name, type, DClass.IN))
         val wire = request.toWire()
         for (endpoint in ENDPOINTS.indices) {
             val remaining = deadline - now()
             if (closed || remaining <= 0 || Thread.currentThread().isInterrupted) return null
-            if (synchronized(lock) { cooldown[endpoint] > now() }) continue
+            if (synchronized(lock) { routeCooldown[endpoint] > now() }) continue
             val bytes = try { send(endpoint, wire, minOf(remaining, ATTEMPT_MS)) }
             catch (_: IOException) {
                 if (Thread.currentThread().isInterrupted) return null
-                synchronized(lock) { cooldown[endpoint] = now() + COOLDOWN_MS }
+                synchronized(lock) { routeCooldown[endpoint] = now() + COOLDOWN_MS }
                 continue
             }
-            try { return decode(request, bytes) }
+            try { return decode(request, bytes).copy(route = endpoint + 1) }
             catch (_: IOException) { /* Try another Cloudflare route. */ }
         }
         return null
