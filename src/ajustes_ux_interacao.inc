@@ -16,6 +16,9 @@ static void uxNotificar(const char *s) {
   uxAvisoAte = SDL_GetTicks() + 4500;
 }
 static void uxCancelar(void) {
+#ifdef NV_ANDROID
+  dnsPainelAberto = 0;
+#endif
   free(uxCategorias);uxCategorias=NULL;uxNCategorias=0;
   free(uxCategoriasAbertura);uxCategoriasAbertura=NULL;
   uxEditor = uxRestaurar = uxConfirmar = uxRodape = uxAvisoRisco = 0;

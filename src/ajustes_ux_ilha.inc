@@ -560,6 +560,106 @@ static void ajConfirmacao(const char *kick, int alerta, const char *pergunta, co
 // Alvo cujo foco ja e o unico possivel: o clique e so o OK.
 static void ajPontNada(int a, int b) { (void)a; (void)b; }
 static void ajPontFecharEditor(int a, int b) { (void)a; (void)b; if (uxEditor == 2) uxCancelar(); }
+
+#ifdef NV_ANDROID
+static void ajPontDns(int repetir, int reservado) {
+  (void)reservado;
+  if (dnsPainelAberto) dnsPainelRepetir = repetir;
+}
+
+static void ajDnsDetalhe(char *out, size_t n, const char *familia, int rota) {
+  // Same route numbering as CloudflareDns.ENDPOINTS.
+  const char *ips[] = {"1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"};
+  if (rota > 0 && rota <= 4)
+    snprintf(out, n, i18n("%s · Endereço recebido via %s"), familia, ips[rota - 1]);
+  else if (rota < 0 && rota >= -4)
+    snprintf(out, n, i18n("%s · Sem endereço na resposta de %s"), familia, ips[-rota - 1]);
+  else
+    snprintf(out, n, i18n("%s · Sem resposta válida"), familia);
+}
+
+static void ajDnsPainel(void) {
+  AndroidDnsTeste teste = {0};
+  int ativo = android_dns_ativo();
+  int disponivel = ativo && android_dns_teste(0, &teste);
+  int concluido = disponivel && teste.fase == ANDROID_DNS_DONE;
+  int repetir = disponivel && teste.fase != ANDROID_DNS_RUNNING;
+  int passou = concluido && teste.rotaA > 0 && teste.rotaAAAA > 0;
+  const char *titulo, *texto;
+  char andamento[200], info[160], ipv4[192], ipv6[192];
+
+  if (!ativo) {
+    int pendente = android_dns_preferencia();
+    titulo = pendente ? i18n("Ativa ao reiniciar") : i18n("Cloudflare desligado");
+    texto = pendente ? i18n("Reinicie o Nuvio para ativar o DNS Cloudflare.") :
+        i18n("O Nuvio usa o DNS do Android. Ative o Cloudflare em Rede e reinicie o app.");
+  } else if (!disponivel) {
+    titulo = i18n("Indisponível");
+    texto = i18n("Não foi possível agora. Tente novamente.");
+  } else {
+    titulo = ajDnsResumo(&teste);
+    if (passou) texto = i18n("O Nuvio recebeu os endereços IPv4 e IPv6 pelo DNS do Cloudflare.");
+    else if (concluido && (teste.rotaA > 0 || teste.rotaAAAA > 0))
+      texto = i18n("O Cloudflare respondeu. Apenas um tipo de endereço foi confirmado.");
+    else if (concluido && (teste.rotaA || teste.rotaAAAA))
+      texto = i18n("O Cloudflare respondeu sem endereços para este domínio. Tente novamente.");
+    else if (concluido)
+      texto = i18n("O Nuvio não obteve resposta DNS válida. Confira a conexão e teste novamente.");
+    else if (teste.fase == ANDROID_DNS_NETWORK_CHANGED)
+      texto = i18n("A rede mudou. Execute um novo teste.");
+    else if (teste.fase == ANDROID_DNS_RUNNING) {
+      snprintf(andamento, sizeof andamento, i18n("Consultando %s pelo DNS seguro do Cloudflare."), ANDROID_DNS_TESTE_HOST);
+      texto = andamento;
+    } else {
+      titulo = i18n("Aguardando teste");
+      texto = i18n("Execute um novo teste.");
+    }
+  }
+
+  float w = fminf(816, NV_VTELA_W - 48), pad = w < 600 ? 24 : 42, util = w - 2 * pad;
+  float hTxt = ajBloco(TXT_AJ_TEXTO, texto, 0, -4000, util, 32, 0, 4);
+  const char *sobre = i18n("O teste verifica a resolução de nomes. Para testar a reprodução, abra um vídeo.");
+  float hSobre = concluido ? ajBloco(TXT_AJ_SUB, sobre, 0, -4000, util, 28, 0, 3) : 0;
+  float h = pad + 34 + 52 + hTxt + 26 + 60 + pad;
+  if (concluido) {
+    snprintf(info, sizeof info, i18n("Teste %d · %s · %d ms"), teste.tentativa, ANDROID_DNS_TESTE_HOST, teste.duracaoMs);
+    ajDnsDetalhe(ipv4, sizeof ipv4, "IPv4 (A)", teste.rotaA);
+    ajDnsDetalhe(ipv6, sizeof ipv6, "IPv6 (AAAA)", teste.rotaAAAA);
+    h += 16 + 32 + ajBloco(TXT_AJ_TEXTO, ipv4, 0, -4000, util, 31, 0, 2) +
+         ajBloco(TXT_AJ_TEXTO, ipv6, 0, -4000, util, 31, 0, 2) + 18 + hSobre;
+  }
+  GfxRect m = {(NV_VTELA_W - w) * 0.5f, (NV_VTELA_H - h) * 0.5f, w, h};
+  float x = m.x + pad, y = m.y + pad;
+  ajIlha(m, 36, 1, 1);
+  ajKicker("DNS Cloudflare", x, y, 1);
+  y += 34;
+  if (concluido) {
+    const char *icone = passou ? "aj_check" : "aj_triangle-alert";
+    gfx_icone((GfxRect){x, y + 5, 32, 32}, icone, passou ? 0.45f : 0.96f, passou ? 0.88f : 0.78f, 0.44f, 1);
+  }
+  txt_desenhar(ajTxtC(TXT_ILHA_PERGUNTA, titulo, util - (concluido ? 44 : 0)), x + (concluido ? 44 : 0), y);
+  y += 52;
+  y += ajBloco(TXT_AJ_TEXTO, texto, x, y, util, 32, 0.86f, 4);
+  if (concluido) {
+    y += 16;
+    txt_desenhar_alpha(ajTxtC(TXT_AJ_SEG, info, util), x, y, 0.66f);
+    y += 32;
+    y += ajBloco(TXT_AJ_TEXTO, ipv4, x, y, util, 31, 0.94f, 2);
+    y += ajBloco(TXT_AJ_TEXTO, ipv6, x, y, util, 31, 0.94f, 2);
+    y += 18;
+    y += ajBloco(TXT_AJ_SUB, sobre, x, y, util, 28, 0.64f, 3);
+  }
+  y += 26;
+  if (repetir) {
+    float b = ajBotao("Testar novamente", NULL, x, y, dnsPainelRepetir, 1);
+    ponteiro_alvo(x, y, b, 60, ajPontDns, NULL, 1, 0);
+    x += b + 12;
+  }
+  float b = ajBotao("Fechar", NULL, x, y, !repetir || !dnsPainelRepetir, 1);
+  ponteiro_alvo(x, y, b, 60, ajPontDns, NULL, 0, 0);
+}
+#endif
+
 // --- Pendrive: o painel de informacoes do cache P2P (#205) -----------------------
 // Uma so rotina mede (draw=0) e desenha (draw=1); devolve a altura.
 #ifdef NV_WEBOS
@@ -1353,6 +1453,9 @@ static void aj2InspetorDiferencas(void) {
 
 // --- A TELA ---------------------------------------------------------------------
 static int ajModalAberto(void) {
+#ifdef NV_ANDROID
+  if (dnsPainelAberto) return 1;
+#endif
   return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || frAberta || hcAberta || ajVinculoAtivo() ||
          pfTela || teclado_aberto() || registro_envio_aberto() || apoioAberto;
 }
@@ -1450,6 +1553,9 @@ static void ajDesenharTela(void) {
   }
   gfx_opacidade_grupo = 1.0f;
   if (modal && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && !riscoFolha && !teclado_aberto()) ajVeuModal();
+#ifdef NV_ANDROID
+  if (dnsPainelAberto) { ajDnsPainel(); return; }
+#endif
   // O aviso mora no rodape da lista (aj2RodapeA3); com o editor por cima (ou na
   // lista de diferencas, que nao tem rodape de aviso) ele vai na base do painel.
   if (uxAviso[0] && !(uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) && (aj2EdVisto || uxIndice < 2)) {

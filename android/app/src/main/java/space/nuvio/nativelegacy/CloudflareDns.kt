@@ -36,9 +36,9 @@ internal class CloudflareDns(
     internal class Unavailable : UnknownHostException("Cloudflare DNS (DoH) indisponível")
     private class InvalidHost : UnknownHostException("DNS Cloudflare: nome sem endereço")
     private class InvalidAnswer : IOException()
-    // Route numbers are 1-based for the Settings JNI bridge. Zero means no
-    // address was obtained for that query type.
-    data class Probe(val a: Int = 0, val aaaa: Int = 0)
+    // Positive route: address received. Negative route: valid DNS response
+    // without an address. Zero: no validated response from any route.
+    data class Probe(val a: Int = 0, val aaaa: Int = 0, val elapsedMs: Int = 0)
     private data class Answer(
         val addresses: List<InetAddress>,
         val expires: Long,
@@ -129,15 +129,20 @@ internal class CloudflareDns(
     }
 
     fun probe(): Probe {
-        val name = Name.fromString(HOST, Name.root)
+        val name = Name.fromString(PROBE_HOST, Name.root)
         val start = now()
         // Use the app's live DoH clients and the same wire validation. Each
         // user-initiated test has its own route cooldown and no cached answer.
         val testCooldown = LongArray(ENDPOINTS.size) { Long.MIN_VALUE }
         val a = query(name, Type.A, start + TOTAL_MS / 2, testCooldown)
         val aaaa = query(name, Type.AAAA, start + TOTAL_MS, testCooldown)
-        return Probe(a?.takeIf { it.addresses.isNotEmpty() }?.route ?: 0,
-                     aaaa?.takeIf { it.addresses.isNotEmpty() }?.route ?: 0)
+        return Probe(probeRoute(a), probeRoute(aaaa), (now() - start).coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
+    }
+
+    private fun probeRoute(answer: Answer?): Int = when {
+        answer == null -> 0
+        answer.addresses.isEmpty() -> -answer.route
+        else -> answer.route
     }
 
     private fun query(name: Name, type: Int, deadline: Long, routeCooldown: LongArray = cooldown): Answer? {
@@ -198,6 +203,7 @@ internal class CloudflareDns(
 
     companion object {
         internal const val HOST = "cloudflare-dns.com"
+        internal const val PROBE_HOST = "example.com"
         internal const val ENDPOINT = "https://cloudflare-dns.com/dns-query"
         internal val ENDPOINTS = listOf("1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001")
         private const val ATTEMPT_MS = 1000L

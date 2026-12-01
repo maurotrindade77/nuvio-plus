@@ -8,11 +8,11 @@ internal class DnsDiagnostic(
         thread(name = "nuvio-doh-test", isDaemon = true) { task() }
     },
 ) {
-    // The JNI bridge in android.h reads [attempt, phase, A route, AAAA route].
+    // Field order mirrors AndroidDnsTeste in android.h.
     enum class Phase(val code: Int) { IDLE(0), RUNNING(1), DONE(2), NETWORK_CHANGED(3) }
 
     class Snapshot(val attempt: Int, val phase: Phase, result: CloudflareDns.Probe = CloudflareDns.Probe()) {
-        val values = intArrayOf(attempt, phase.code, result.a, result.aaaa)
+        val values = intArrayOf(attempt, phase.code, result.a, result.aaaa, result.elapsedMs)
     }
 
     @Volatile var snapshot = Snapshot(0, Phase.IDLE)

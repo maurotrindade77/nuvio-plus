@@ -64,29 +64,31 @@ class CloudflareDnsTest {
     @Test fun eachDiagnosticRefreshesBothFamiliesEvenWhenLookupIsCached() {
         val attempts = mutableListOf<Pair<Int, Int>>()
         val dns = CloudflareDns({ endpoint, query, _ ->
-            attempts += endpoint to Message(query).question.type
+            val question = Message(query).question
+            assertEquals("example.com.", question.name.toString())
+            attempts += endpoint to question.type
             reply(query)
         }, { 0L })
 
-        dns.lookup(CloudflareDns.HOST)
+        dns.lookup(CloudflareDns.PROBE_HOST)
         assertEquals(CloudflareDns.Probe(1, 1), dns.probe())
         assertEquals(CloudflareDns.Probe(1, 1), dns.probe())
-        dns.lookup(CloudflareDns.HOST)
+        dns.lookup(CloudflareDns.PROBE_HOST)
 
         val queryPair = listOf(0 to Type.A, 0 to Type.AAAA)
         assertEquals(queryPair + queryPair + queryPair, attempts)
     }
 
     @Test fun diagnosticReportsTheRouteForEachFamilyAndRetriesOnTheNextTest() {
-        var primaryIpv6Fails = true
+        var primaryAaaaFails = true
         val dns = CloudflareDns({ endpoint, query, _ ->
-            if (primaryIpv6Fails && endpoint == 0 && Message(query).question.type == Type.AAAA)
+            if (primaryAaaaFails && endpoint == 0 && Message(query).question.type == Type.AAAA)
                 throw SocketTimeoutException()
             reply(query)
         }, { 0L })
 
         assertEquals(CloudflareDns.Probe(1, 2), dns.probe())
-        primaryIpv6Fails = false
+        primaryAaaaFails = false
         assertEquals(CloudflareDns.Probe(1, 1), dns.probe())
     }
 
@@ -100,6 +102,16 @@ class CloudflareDnsTest {
         assertEquals(CloudflareDns.Probe(1, 0), dns.probe())
         answerIpv4 = false
         assertEquals(CloudflareDns.Probe(), dns.probe())
+    }
+
+    @Test fun diagnosticDistinguishesDnsReplyWithoutAddressesAndReportsElapsedTime() {
+        var now = 0L
+        val dns = CloudflareDns({ _, query, _ ->
+            now += 12
+            reply(query, if (Message(query).question.type == Type.AAAA) Rcode.NXDOMAIN else Rcode.NOERROR)
+        }, { now })
+
+        assertEquals(CloudflareDns.Probe(a = 1, aaaa = -1, elapsedMs = 24), dns.probe())
     }
 
     @Test fun primaryConnectionFailureReadTimeoutAndHttpFailureUseAlternate() {

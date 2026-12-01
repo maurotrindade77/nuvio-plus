@@ -580,15 +580,15 @@ int android_dns_teste(int iniciar, AndroidDnsTeste *teste) {
   jobject act = env ? (jobject)SDL_AndroidGetActivity() : NULL;
   jclass cls = NULL;
   jintArray resposta = NULL;
-  jint v[4];
+  jint v[5];
   int ok = 0;
   if (!act) return 0;
   jmethodID m = metodo(env, act, &cls, "dnsDiagnostico", "(Z)[I");
   if (m) resposta = (jintArray)(*env)->CallObjectMethod(env, act, m, (jboolean)!!iniciar);
-  if (resposta && (*env)->GetArrayLength(env, resposta) == 4) {
-    (*env)->GetIntArrayRegion(env, resposta, 0, 4, v);
+  if (resposta && (*env)->GetArrayLength(env, resposta) == 5) {
+    (*env)->GetIntArrayRegion(env, resposta, 0, 5, v);
     if (!(*env)->ExceptionCheck(env)) {
-      *teste = (AndroidDnsTeste){v[0], (AndroidDnsFase)v[1], v[2], v[3]};
+      *teste = (AndroidDnsTeste){v[0], (AndroidDnsFase)v[1], v[2], v[3], v[4]};
       ok = 1;
     }
   }
