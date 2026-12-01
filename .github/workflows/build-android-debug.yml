@@ -21,11 +21,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Android and Rust
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platforms;android-35 build-tools;34.0.0 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Set up Rust and FFmpeg
         run: |
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          sdkmanager --install 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          if ! command -v rustup >/dev/null && [ -x "$HOME/.cargo/bin/rustup" ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
           rustup toolchain install 1.88.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
