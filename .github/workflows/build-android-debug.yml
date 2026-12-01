@@ -49,8 +49,35 @@ jobs:
 
       - name: Build universal and Lite APKs
         run: |
-          bash tools/android.sh --debug-only
-          NUVIO_APK_LITE=1 bash tools/android.sh --debug-only
+          build() {
+            local log="$RUNNER_TEMP/nuvio-$1.log" result
+            if NUVIO_APK_LITE="$1" bash tools/android.sh --debug-only > "$log" 2>&1; then
+              tail -40 "$log"
+            else
+              result=$?
+              tail -60 "$log"
+              python3 - "$log" <<'PYTHON'
+          import sys
+          from pathlib import Path
+
+          tail = Path(sys.argv[1]).read_text(errors="replace").splitlines()[-12:]
+          message = "\n".join(tail).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=Android packaging failed::{message}")
+          PYTHON
+              return "$result"
+            fi
+          }
+          curl() {
+            local result
+            command curl "$@" || {
+              result=$?
+              printf 'Download failed (%s) for %s\n' "$result" "${*: -1}" >&2
+              return "$result"
+            }
+          }
+          export -f curl
+          build 0
+          build 1
 
       - name: Upload universal APK
         id: universal
